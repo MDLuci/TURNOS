@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Turnos Médicos — Felipe Jiménez</title>
+
+  <!-- PWA Multiplataforma (Android, iPadOS/iOS, Windows) -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#1E293B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Turnos Med" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+
+  <style>
+    :root {
+      --bg: #F5F6F8;
+      --surface: #FFFFFF;
+      --header-dark: #1E293B;
+      --header-mid: #334155;
+      --th-bg: #D9E2EC;
+      --border: #94A3B8;
+      --border-soft: #CBD5E1;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --cpo-bg: #DEC9F5;
+      --cpo-bd: #A78BFA;
+      --soacha-bg: #C9EACF;
+      --soacha-bd: #4ADE80;
+      --suba-bg: #F8D6A3;
+      --suba-bd: #F59E0B;
+      --americas-bg: #BFE4F7;
+      --americas-bd: #38BDF8;
+      --ok: #10B981;
+      --warn: #F59E0B;
+      --err: #EF4444;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    }
+
+    /* TOP BAR */
+    .topbar {
+      background: var(--header-dark);
+      color: #FFF;
+      padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #334155, #0F172A);
+      border: 1px solid #475569;
+      display: grid;
+      place-items: center;
+      font-weight: bold;
+      font-size: 16px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 0.3px;
+    }
+    .brand small {
+      display: block;
+      font-size: 11px;
+      color: #CBD5E1;
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn {
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-dark { background: #334155; color: #FFF; border-color: #475569; }
+    .btn-dark:hover { background: #475569; }
+    .btn-primary { background: #2563EB; color: #FFF; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-success { background: #059669; color: #FFF; }
+    .btn-success:hover { background: #047857; }
+    .btn-light { background: #FFF; color: var(--text); border-color: var(--border-soft); }
+    .btn-light:hover { background: #F1F5F9; }
+    .btn-danger { background: #DC2626; color: #FFF; }
+    .btn-danger:hover { background: #B91C1C; }
+
+    .sync-pill {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(255,255,255,0.2);
+      background: rgba(255,255,255,0.1);
+      color: #F8FAFC;
+    }
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94A3B8;
+    }
+    .sync-pill.synced .sync-dot { background: #34D399; }
+    .sync-pill.syncing .sync-dot { background: #38BDF8; animation: pulse 1s infinite; }
+    .sync-pill.pending .sync-dot { background: #FBBF24; }
+    .sync-pill.error .sync-dot { background: #F87171; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    /* CONTAINER */
+    .container {
+      max-width: 1180px;
+      margin: 14px auto;
+      padding: 0 12px;
+    }
+
+    /* NAV TABS */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .segmented {
+      display: inline-flex;
+      background: #E2E8F0;
+      padding: 3px;
+      border-radius: 10px;
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .seg-btn.active {
+      background: #FFF;
+      color: var(--header-dark);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+
+    /* CONTROLS BAR */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 14px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+      margin-bottom: 14px;
+    }
+
+    .cal-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .month-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .month-nav select, .month-nav input[type="number"] {
+      padding: 6px 8px;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      background: #FFF;
+    }
+    .month-nav input[type="number"] { width: 78px; text-align: center; }
+
+    .filters-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #E2E8F0;
+    }
+    .chip {
+      border: 1px solid var(--border-soft);
+      background: #FFF;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+    }
+    .chip.active {
+      outline: 2px solid var(--header-dark);
+      outline-offset: 1px;
+    }
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      border: 1px solid rgba(15,23,42,0.35);
+      display: inline-block;
+    }
+
+    /* SHEET TITLE (REFERENCE AESTHETIC) */
+    .cal-sheet-header {
+      text-align: center;
+      margin: 4px 0 12px;
+    }
+    .cal-sheet-header h2 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: 0.6px;
+      color: var(--header-dark);
+    }
+    .cal-sheet-header .sub {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--header-mid);
+      margin-top: 2px;
+    }
+    .cal-sheet-header .sedes-line {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* CALENDAR GRID */
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      border-top: 1px solid var(--border);
+      border-left: 1px solid var(--border);
+      background: #FFF;
+    }
+    .cal-dow {
+      background: var(--th-bg);
+      color: var(--header-dark);
+      font-weight: 700;
+      font-size: 12px;
+      text-align: center;
+      padding: 8px 4px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .cal-cell {
+      min-height: 102px;
+      padding: 5px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      background: #F8FAFC;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.12s ease;
+    }
+    .cal-cell:hover { background: #EFF6FF; }
+    .cal-cell.empty {
+      background: #FFFFFF;
+      cursor: default;
+    }
+    .cal-cell.today {
+      box-shadow: inset 0 0 0 2px #2563EB;
+      background: #EFF6FF;
+    }
+    .cal-cell.double-highlight {
+      background: #FEF9C3;
+      box-shadow: inset 0 0 0 2px #F59E0B;
+    }
+    .day-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .day-num {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--header-dark);
+    }
+    .double-tag {
+      font-size: 9px;
+      font-weight: 700;
+      background: #F59E0B;
+      color: #FFF;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+
+    .shift-pill {
+      border-radius: 6px;
+      padding: 4px 4px;
+      text-align: center;
+      border: 1px solid rgba(51, 65, 85, 0.45);
+      line-height: 1.15;
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.12s ease;
+    }
+    .shift-pill:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.15);
+    }
+    .shift-pill .s-name {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: #0F172A;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .shift-pill .s-type {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #0F172A;
+    }
+
+    /* SUMMARY BOX */
+    .verified-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: #F8FAFC;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+    }
+    .verified-box h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: var(--header-dark);
+      letter-spacing: 0.4px;
+    }
+    .verified-row {
+      display: grid;
+      grid-template-columns: 145px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 4px 0;
+      font-size: 12.5px;
+      border-bottom: 1px dashed #E2E8F0;
+    }
+    .verified-row:last-of-type { border-bottom: none; }
+    .verified-total {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--header-dark);
+    }
+
+    /* LIST VIEW */
+    .list-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      background: #FFF;
+    }
+
+    /* PILA MODULE */
+    .pila-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi {
+      background: #F8FAFC;
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      padding: 11px 12px;
+    }
+    .kpi label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .kpi .val {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--header-dark);
+    }
+    .kpi.highlight { background: #ECFDF5; border-color: #6EE7B7; }
+    .kpi.highlight .val { color: #065F46; }
+    .kpi.warn { background: #FFFBEB; border-color: #FCD34D; }
+    .kpi.warn .val { color: #92400E; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field.full { grid-column: 1 / -1; }
+    .field label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--header-mid);
+    }
+    .field input, .field select, .field textarea {
+      padding: 8px 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--text);
+      background: #FFF;
+      width: 100%;
+    }
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .data-table th, .data-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #E2E8F0;
+      text-align: left;
+    }
+    .data-table th {
+      background: #F1F5F9;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      color: var(--header-mid);
+    }
+    .data-table td.num, .data-table th.num { text-align: right; }
+
+    /* MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #FFF;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 540px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+    }
+    .modal.wide { max-width: 820px; }
+    .modal-head {
+      padding: 13px 16px;
+      background: var(--header-dark);
+      color: #FFF;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    .modal-head h3 { margin: 0; font-size: 15px; }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: #FFF;
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+      padding: 2px 6px;
+    }
+    .modal-body { padding: 16px; }
+    .modal-foot {
+      padding: 12px 16px;
+      border-top: 1px solid #E2E8F0;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(18px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(90px);
+      background: #0F172A;
+      color: #FFF;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.28);
+      z-index: 200;
+      transition: transform 0.22s ease;
+      pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    .hidden { display: none !important; }
+
+    /* RESPONSIVE MOBILE / TABLET */
+    @media (max-width: 720px) {
+      .cal-cell { min-height: 76px; padding: 3px; }
+      .day-num { font-size: 11px; }
+      .shift-pill { padding: 3px 2px; }
+      .shift-pill .s-name { font-size: 8.5px; }
+      .shift-pill .s-type { font-size: 9px; }
+      .verified-row { grid-template-columns: 1fr; gap: 2px; }
+      .cal-sheet-header h2 { font-size: 19px; }
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    @media print {
+      .topbar, .tabs-bar, .cal-controls, .filters-bar, .modal-backdrop, .toast, .no-print {
+        display: none !important;
+      }
+      body { background: #FFF; }
+      .card { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-dot">🩺</div>
+        <div>
+          <h1>TURNOS MÉDICOS — FELIPE JIMÉNEZ</h1>
+          <small>Calendario Perpetuo · Liquidación PILA (COP) · Google Sheets</small>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="btnSyncPill" class="sync-pill" onclick="openSheetsModal()" title="Configurar o sincronizar con Google Sheets">
+          <span class="sync-dot"></span>
+          <span id="syncPillText">Sheets: Local</span>
+        </button>
+        <button class="btn btn-success" onclick="openShiftModal()">+ Turno</button>
+        <button class="btn btn-dark" onclick="openExportModal()">🖨️ PDF / PNG</button>
+        <button class="btn btn-dark" onclick="exportICS()">📅 .ICS</button>
+        <button class="btn btn-dark" onclick="openBackupModal()">💾 Respaldo</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- VIEW SWITCHER -->
+    <div class="tabs-bar">
+      <div class="segmented">
+        <button class="seg-btn active" id="tabCalendar" onclick="switchView('calendar')">📅 Calendario</button>
+        <button class="seg-btn" id="tabList" onclick="switchView('list')">📋 Lista del Mes</button>
+        <button class="seg-btn" id="tabPila" onclick="switchView('pila')">💰 Liquidación PILA</button>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button class="btn btn-light" onclick="jumpTo(2026, 10)">Oct 2026</button>
+        <button class="btn btn-light" onclick="jumpTo(2026, 11)">Nov 2026</button>
+        <button class="btn btn-light" onclick="jumpToday()">Mes actual</button>
+      </div>
+    </div>
+
+    <!-- CALENDAR & LIST CONTROLS -->
+    <section id="calendarToolbar" class="card">
+      <div class="cal-controls">
+        <div class="month-nav">
+          <button class="btn btn-light" onclick="stepMonth(-1)">◀ Anterior</button>
+          <select id="selMonth" onchange="onMonthYearSelect()"></select>
+          <button class="btn btn-light" onclick="stepYear(-1)">-1 Año</button>
+          <input id="inpYear" type="number" min="1970" max="2200" onchange="onMonthYearSelect()" />
+          <button class="btn btn-light" onclick="stepYear(1)">+1 Año</button>
+          <button class="btn btn-light" onclick="stepMonth(1)">Siguiente ▶</button>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="btnHighlightDoubles" class="btn btn-light" onclick="toggleHighlightDoubles()">⚡ Resaltar dobles</button>
+        </div>
+      </div>
+
+      <div class="filters-bar" id="sedeFilters"></div>
+    </section>
+
+    <!-- VIEW: CALENDAR -->
+    <section id="viewCalendar" class="card">
+      <div class="cal-sheet-header">
+        <h2 id="sheetTitle">NOVIEMBRE 2026</h2>
+        <div class="sub">FELIPE JIMÉNEZ — CONSOLIDADO DE TURNOS</div>
+        <div class="sedes-line">CPO Bogotá · Soacha · Suba · Américas</div>
+      </div>
+
+      <div class="cal-grid" id="calendarGrid"></div>
+
+      <div class="verified-box" id="verifiedSummary"></div>
+    </section>
+
+    <!-- VIEW: LIST -->
+    <section id="viewList" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <h3 id="listTitle" style="margin:0;">Detalle Cronológico</h3>
+        <button class="btn btn-success" onclick="openShiftModal()">+ Agregar turno</button>
+      </div>
+      <div id="listContainer"></div>
+    </section>
+
+    <!-- VIEW: PILA LIQUIDATION & GOAL SIMULATOR -->
+    <section id="viewPila" class="hidden">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0;">Liquidación PILA y Simulador de Meta Financiera (COP)</h3>
+            <small style="color:var(--text-muted);" id="pilaSubtitle">Cálculo en pesos colombianos con redondeo PILA a la centena superior.</small>
+          </div>
+          <div class="segmented">
+            <button class="seg-btn active" id="pilaModeCal" onclick="setPilaMode('calendar')">📅 Horas del mes visible</button>
+            <button class="seg-btn" id="pilaModeManual" onclick="setPilaMode('manual')">🎛️ Simulación manual</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="pilaKpis"></div>
+      </div>
+
+      <div class="pila-grid">
+        <!-- Parámetros de Entrada -->
+        <div class="card">
+          <h4 style="margin:0 0 10px;">Parámetros de Liquidación y Tarifas (COP)</h4>
+          <div class="form-grid">
+            <div class="field">
+              <label>Tarifa/hora CPO (COP)</label>
+              <input type="number" id="cfgCpoRate" step="1000" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>Horas por turno CPO</label>
+              <input type="number" id="cfgCpoTurnH" step="1" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>Tarifa/hora Virrey Solís (COP)</label>
+              <input type="number" id="cfgVsRate" step="1000" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>Horas por turno Virrey Solís</label>
+              <input type="number" id="cfgVsTurnH" step="1" oninput="onPilaInput()" />
+            </div>
+
+            <div class="field" id="wrapManualCpoH">
+              <label>Horas trabajadas mes — CPO</label>
+              <input type="number" id="cfgManualCpoH" step="1" oninput="onPilaInput()" />
+            </div>
+            <div class="field" id="wrapManualVsH">
+              <label>Horas trabajadas mes — Virrey Solís</label>
+              <input type="number" id="cfgManualVsH" step="1" oninput="onPilaInput()" />
+            </div>
+
+            <div class="field full">
+              <label>Meta de Ingreso Neto Mensual (COP)</label>
+              <input type="number" id="cfgMetaNeto" step="100000" oninput="onPilaInput()" />
+            </div>
+
+            <div class="field">
+              <label>% IBC (ej. 40)</label>
+              <input type="number" id="cfgIbcPct" step="0.5" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>Salud % (ej. 12.5)</label>
+              <input type="number" id="cfgSaludPct" step="0.1" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>Pensión % (ej. 16)</label>
+              <input type="number" id="cfgPensionPct" step="0.1" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>ARL % (ej. 6.96)</label>
+              <input type="number" id="cfgArlPct" step="0.01" oninput="onPilaInput()" />
+            </div>
+            <div class="field">
+              <label>FSP % (ej. 0)</label>
+              <input type="number" id="cfgFspPct" step="0.1" oninput="onPilaInput()" />
+            </div>
+            <div class="field" style="justify-content:center;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:16px;">
+                <input type="checkbox" id="cfgRedondeo" style="width:auto;" onchange="onPilaInput()" />
+                Redondeo PILA (centena ↑)
+              </label>
+            </div>
+          </div>
+          <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-light" onclick="resetPilaDefaults()">Restaurar parámetros base</button>
+          </div>
+        </div>
+
+        <!-- Desglose PILA y Valor Neto Real -->
+        <div class="card">
+          <h4 style="margin:0 0 10px;">Desglose de Descuentos PILA</h4>
+          <table class="data-table" id="pilaDeductionsTable"></table>
+
+          <h4 style="margin:16px 0 8px;">Análisis de Valor Neto Real</h4>
+          <table class="data-table" id="pilaRealValueTable"></table>
+
+          <h4 style="margin:16px 0 8px;">Simulación para Alcanzar la Meta Neta</h4>
+          <table class="data-table" id="pilaSimTable"></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: DÍA / EDITAR TURNO -->
+  <div class="modal-backdrop" id="modalShift">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modalShiftTitle">Gestionar Turno</h3>
+        <button class="modal-close" onclick="closeModal('modalShift')">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="dayExistingShiftsWrap" class="hidden" style="margin-bottom:14px;">
+          <div style="font-size:12px; font-weight:700; color:var(--header-mid); margin-bottom:6px;">TURNOS PROGRAMADOS ESTE DÍA</div>
+          <div id="dayExistingShiftsList"></div>
+          <hr style="border:none; border-top:1px solid #E2E8F0; margin:12px 0;" />
+        </div>
+
+        <div style="font-size:12px; font-weight:700; color:var(--header-mid); margin-bottom:8px;" id="shiftFormLabel">AGREGAR NUEVO TURNO</div>
+        <input type="hidden" id="editShiftId" />
+        <div class="form-grid">
+          <div class="field">
+            <label>Fecha (puedes mover a cualquier día/mes)</label>
+            <input type="date" id="inpShiftDate" />
+          </div>
+          <div class="field">
+            <label>Sede</label>
+            <select id="inpShiftSede" onchange="autoSuggestHours()">
+              <option value="CPO BOGOTÁ">CPO BOGOTÁ</option>
+              <option value="SOACHA">SOACHA (Virrey Solís)</option>
+              <option value="SUBA">SUBA (Virrey Solís)</option>
+              <option value="AMÉRICAS">AMÉRICAS (Virrey Solís)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Tipo de turno</label>
+            <select id="inpShiftTypeSelect" onchange="onTypeSelectChange()">
+              <option value="D">D — Diurno</option>
+              <option value="N">N — Nocturno</option>
+              <option value="NH2">NH2 — Nocturno H2</option>
+              <option value="MO">MO — Mañana Olaya</option>
+              <option value="MT/O">MT/O — Módulo Tarde Olaya</option>
+              <option value="CUSTOM">Otro (escribir código)...</option>
+            </select>
+          </div>
+          <div class="field hidden" id="wrapCustomType">
+            <label>Código personalizado</label>
+            <input type="text" id="inpShiftTypeCustom" placeholder="Ej. D/N, TO, MR" />
+          </div>
+          <div class="field">
+            <label>Horas del turno</label>
+            <input type="number" id="inpShiftHours" step="0.5" min="0" />
+          </div>
+          <div class="field full">
+            <label>Notas / Cambios con colegas (opcional)</label>
+            <input type="text" id="inpShiftNotes" placeholder="Ej. Cambio con Dr. Ortiz, turno extra..." />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnDeleteShift" class="btn btn-danger hidden" style="margin-right:auto;" onclick="deleteEditingShift()">🗑️ Eliminar</button>
+        <button class="btn btn-light" onclick="closeModal('modalShift')">Cancelar</button>
+        <button class="btn btn-primary" onclick="saveShiftForm()">Guardar turno</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: GOOGLE SHEETS SYNC -->
+  <div class="modal-backdrop" id="modalSheets">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>☁️ Sincronización con Google Sheets</h3>
+        <button class="modal-close" onclick="closeModal('modalSheets')">×</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0; font-size:13px; color:var(--text-muted);">
+          Conecta tu hoja de Google Sheets (vía Apps Script) para sincronizar automáticamente tus turnos y tu configuración PILA entre <strong>Android, iPad y Windows</strong>.
+        </p>
+
+        <div class="form-grid">
+          <div class="field full">
+            <label>URL de la Aplicación Web (termina en /exec)</label>
+            <input type="url" id="inpSheetsUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div class="field">
+            <label>Clave / PIN (opcional, igual a SECRET_TOKEN)</label>
+            <input type="password" id="inpSheetsToken" placeholder="Dejar vacío si no configuraste clave" />
+          </div>
+          <div class="field" style="justify-content:center;">
+            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:16px;">
+              <input type="checkbox" id="chkAutoSync" style="width:auto;" checked />
+              Sincronización automática
+            </label>
+          </div>
+        </div>
+
+        <div id="sheetsStatusBox" style="margin-top:12px; padding:10px 12px; border-radius:8px; background:#F1F5F9; font-size:12.5px; color:var(--header-mid);">
+          Estado: Sin configurar (guardando únicamente en este dispositivo).
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+          <button class="btn btn-primary" onclick="saveAndConnectSheets()">💾 Guardar y Conectar</button>
+          <button class="btn btn-light" onclick="pullFromSheets(true)">⬇️ Traer de Sheets</button>
+          <button class="btn btn-light" onclick="pushToSheets(true)">⬆️ Subir todo a Sheets</button>
+        </div>
+
+        <details style="margin-top:14px; font-size:12.5px; color:var(--text-muted); border-top:1px solid #E2E8F0; padding-top:10px;">
+          <summary style="cursor:pointer; font-weight:700; color:var(--header-dark);">Ver pasos rápidos de conexión</summary>
+          <ol style="padding-left:18px; margin:8px 0 0; line-height:1.5;">
+            <li>Crea una hoja en Google Sheets (<code>sheets.new</code>).</li>
+            <li>Abre <strong>Extensiones &gt; Apps Script</strong> y pega el archivo <code>Code.gs</code>.</li>
+            <li>Haz clic en <strong>Implementar &gt; Nueva implementación &gt; Aplicación web</strong>.</li>
+            <li>Elige <em>Ejecutar como: Yo</em> y <em>Quién tiene acceso: Cualquier persona</em>.</li>
+            <li>Copia la URL <code>/exec</code> y pégala arriba.</li>
+          </ol>
+        </details>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-light" onclick="closeModal('modalSheets')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IMPRIMIR / EXPORTAR PDF & PNG -->
+  <div class="modal-backdrop" id="modalExport">
+    <div class="modal wide">
+      <div class="modal-head">
+        <h3>🖨️ Exportar Documento (PDF / Imagen PNG)</h3>
+        <button class="modal-close" onclick="closeModal('modalExport')">×</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px;">
+          <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+            <label style="font-size:13px; font-weight:700;">
+              Orientación:
+              <select id="expOrientation" onchange="renderExportCanvas()" style="padding:5px 8px; border-radius:6px; border:1px solid var(--border-soft); margin-left:4px;">
+                <option value="portrait">Vertical (Carta)</option>
+                <option value="landscape">Horizontal</option>
+              </select>
+            </label>
+            <label style="font-size:13px; font-weight:700; display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="expIncludePila" onchange="renderExportCanvas()" />
+              Incluir resumen PILA (COP)
+            </label>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="downloadCanvasPDF()">📄 Descargar PDF</button>
+            <button class="btn btn-success" onclick="downloadCanvasPNG()">🖼️ Descargar PNG</button>
+            <button class="btn btn-light" onclick="window.print()">🖨️ Imprimir</button>
+          </div>
+        </div>
+        <div style="background:#E2E8F0; padding:10px; border-radius:8px; text-align:center; overflow:auto; max-height:62vh;">
+          <canvas id="exportCanvas" style="max-width:100%; height:auto; background:#FFF; box-shadow:0 4px 14px rgba(0,0,0,0.18);"></canvas>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-light" onclick="closeModal('modalExport')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RESPALDO JSON -->
+  <div class="modal-backdrop" id="modalBackup">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>💾 Respaldo Local (JSON)</h3>
+        <button class="modal-close" onclick="closeModal('modalBackup')">×</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0; font-size:13px; color:var(--text-muted);">
+          Descarga una copia completa de todos tus turnos y configuración PILA, o restaura un respaldo previo.
+        </p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="exportJSON()">⬇️ Exportar JSON</button>
+          <label class="btn btn-light" style="cursor:pointer;">
+            ⬆️ Importar JSON
+            <input type="file" id="inpImportJson" accept=".json,application/json" style="display:none;" onchange="importJSON(event)" />
+          </label>
+          <button class="btn btn-danger" onclick="resetOfficialData()">↺ Restaurar Oct/Nov 2026</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-light" onclick="closeModal('modalBackup')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN DE SEDES Y DATOS OFICIALES VERIFICADOS
+    // =========================================================================
+    const MONTHS_ES = [
+      "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO",
+      "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
+    ];
+    const DOW_ES = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"];
+
+    const SEDES = {
+      "CPO BOGOTÁ": { bg: "#DEC9F5", border: "#A78BFA", group: "CPO", defaultHours: 12 },
+      "SOACHA":     { bg: "#C9EACF", border: "#4ADE80", group: "VS",  defaultHours: 9 },
+      "SUBA":       { bg: "#F8D6A3", border: "#F59E0B", group: "VS",  defaultHours: 9 },
+      "AMÉRICAS":   { bg: "#BFE4F7", border: "#38BDF8", group: "VS",  defaultHours: 9 }
+    };
+
+    const SEDE_ORDER = ["CPO BOGOTÁ", "SOACHA", "SUBA", "AMÉRICAS"];
+
+    const SHIFT_TIMES = {
+      "D":    { cpo: ["07:00", "19:00"], vs: ["07:00", "16:00"] },
+      "N":    { cpo: ["19:00", "07:00"], vs: ["19:00", "07:00"] },
+      "NH2":  { cpo: ["19:00", "07:00"], vs: ["19:00", "07:00"] },
+      "MO":   { cpo: ["07:00", "19:00"], vs: ["07:00", "16:00"] },
+      "MT/O": { cpo: ["14:00", "18:00"], vs: ["14:00", "18:00"] }
+    };
+
+    function getOfficialSeedShifts() {
+      const list = [];
+      const add = (y, m, d, sede, type, hours, notes = "") => {
+        list.push({ id: `seed-${y}-${m}-${d}-${sede.slice(0,3)}-${type}`, year: y, month: m, day: d, sede, type, hours, notes });
+      };
+
+      // OCTUBRE 2026 (20 asignaciones verificadas; dobles: 6, 12, 30)
+      [4, 5, 11, 22].forEach(d => add(2026, 10, d, "CPO BOGOTÁ", "D", 12));
+      [12, 24].forEach(d => add(2026, 10, d, "CPO BOGOTÁ", "N", 12));
+      [6, 18, 30].forEach(d => add(2026, 10, d, "CPO BOGOTÁ", "NH2", 12));
+      [1, 6, 7, 19, 21, 28].forEach(d => add(2026, 10, d, "SOACHA", "D", 9));
+      [9, 12, 15].forEach(d => add(2026, 10, d, "SUBA", "D", 9));
+      [8, 30].forEach(d => add(2026, 10, d, "AMÉRICAS", "D", 9));
+
+      // NOVIEMBRE 2026 (14 asignaciones, 139 horas verificadas; doble: 5)
+      add(2026, 11, 1,  "CPO BOGOTÁ", "MO",   12, "Mañana Olaya");
+      add(2026, 11, 5,  "CPO BOGOTÁ", "N",    12, "Noche Olaya");
+      add(2026, 11, 17, "CPO BOGOTÁ", "N",    12, "Noche Olaya");
+      add(2026, 11, 22, "CPO BOGOTÁ", "D",    12, "Diurno Olaya");
+      add(2026, 11, 23, "CPO BOGOTÁ", "NH2",  12, "Noche H2 Olaya");
+      add(2026, 11, 26, "CPO BOGOTÁ", "MT/O", 4,  "Módulo Tarde Olaya");
+      add(2026, 11, 29, "CPO BOGOTÁ", "N",    12, "Noche Olaya");
+      [3, 5, 18, 19, 27].forEach(d => add(2026, 11, d, "SUBA", "D", 9));
+      [4, 20].forEach(d => add(2026, 11, d, "AMÉRICAS", "D", 9));
+
+      return list;
+    }
+
+    function getDefaultPilaConfig() {
+      return {
+        cpoRate: 94000,
+        cpoTurnH: 12,
+        vsRate: 88000,
+        vsTurnH: 9,
+        manualCpoH: 122,
+        manualVsH: 99,
+        metaNeto: 20000000,
+        ibcPct: 40,
+        saludPct: 12.5,
+        pensionPct: 16,
+        arlPct: 6.96,
+        fspPct: 0,
+        redondeoPila: true
+      };
+    }
+
+    // =========================================================================
+    // ESTADO DE LA APLICACIÓN Y ALMACENAMIENTO LOCAL
+    // =========================================================================
+    const STORAGE_KEYS = {
+      SHIFTS: "fj_turnos_shifts_v2",
+      PILA: "fj_turnos_pila_v2",
+      SHEETS: "fj_turnos_sheets_cfg_v2"
+    };
+
+    let state = {
+      view: "calendar",
+      year: 2026,
+      month: 11,
+      sedeFilter: "ALL",
+      highlightDoubles: false,
+      pilaMode: "calendar",
+      shifts: [],
+      pila: getDefaultPilaConfig(),
+      sheets: { url: "", token: "", autoSync: true, lastSync: "", pendingSync: false }
+    };
+
+    let syncTimer = null;
+
+    function loadLocalState() {
+      try {
+        const s = localStorage.getItem(STORAGE_KEYS.SHIFTS);
+        state.shifts = s ? JSON.parse(s) : getOfficialSeedShifts();
+      } catch {
+        state.shifts = getOfficialSeedShifts();
+      }
+      try {
+        const p = localStorage.getItem(STORAGE_KEYS.PILA);
+        state.pila = p ? Object.assign(getDefaultPilaConfig(), JSON.parse(p)) : getDefaultPilaConfig();
+      } catch {
+        state.pila = getDefaultPilaConfig();
+      }
+      try {
+        const c = localStorage.getItem(STORAGE_KEYS.SHEETS);
+        if (c) state.sheets = Object.assign(state.sheets, JSON.parse(c));
+      } catch {}
+    }
+
+    function saveLocalState(markPending = false) {
+      localStorage.setItem(STORAGE_KEYS.SHIFTS, JSON.stringify(state.shifts));
+      localStorage.setItem(STORAGE_KEYS.PILA, JSON.stringify(state.pila));
+      if (markPending && state.sheets.url) {
+        state.sheets.pendingSync = true;
+      }
+      localStorage.setItem(STORAGE_KEYS.SHEETS, JSON.stringify(state.sheets));
+    }
+
+    function scheduleAutoSync() {
+      saveLocalState(true);
+      if (!state.sheets.url || !state.sheets.autoSync) {
+        updateSyncUI(state.sheets.url ? "pending" : "local");
+        return;
+      }
+      updateSyncUI("syncing");
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => pushToSheets(false), 650);
+    }
+
+    // =========================================================================
+    // SINCRONIZACIÓN CON GOOGLE SHEETS (APPS SCRIPT SIN PREFLIGHT CORS)
+    // =========================================================================
+    function updateSyncUI(status, customMsg = "") {
+      const pill = document.getElementById("btnSyncPill");
+      const txt = document.getElementById("syncPillText");
+      const box = document.getElementById("sheetsStatusBox");
+      pill.className = "sync-pill";
+
+      let label = "Sheets: Local";
+      let boxText = "Sin URL configurada. Tus cambios se guardan localmente en este navegador.";
+
+      if (status === "synced") {
+        pill.classList.add("synced");
+        label = "Sheets: Sincronizado ✓";
+        const hora = state.sheets.lastSync ? new Date(state.sheets.lastSync).toLocaleString("es-CO") : "Recién actualizado";
+        boxText = `✅ Conectado y sincronizado con Google Sheets. Última sincronización: ${hora}.`;
+      } else if (status === "syncing") {
+        pill.classList.add("syncing");
+        label = "Sheets: Guardando...";
+        boxText = "⏳ Sincronizando datos con Google Sheets...";
+      } else if (status === "pending") {
+        pill.classList.add("pending");
+        label = "Sheets: Pendiente";
+        boxText = "⚠️ Hay cambios guardados localmente pendientes de subir a Google Sheets.";
+      } else if (status === "error") {
+        pill.classList.add("error");
+        label = "Sheets: Error";
+        boxText = `❌ Error de conexión: ${customMsg || "Verifica la URL /exec y permisos 'Cualquier persona'."}`;
+      }
+      txt.textContent = label;
+      if (box) box.textContent = boxText;
+    }
+
+    async function pushToSheets(showFeedback = false) {
+      if (!state.sheets.url) {
+        if (showFeedback) showToast("Configura primero la URL de Google Sheets");
+        return false;
+      }
+      updateSyncUI("syncing");
+      try {
+        const res = await fetch(state.sheets.url, {
+          method: "POST",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "sync_all",
+            token: state.sheets.token || "",
+            shifts: state.shifts,
+            config: state.pila
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Respuesta inválida del script");
+        state.sheets.lastSync = data.updatedAt || new Date().toISOString();
+        state.sheets.pendingSync = false;
+        saveLocalState(false);
+        updateSyncUI("synced");
+        if (showFeedback) showToast(`Sincronizado en Google Sheets (${data.count} turnos)`);
+        return true;
+      } catch (err) {
+        state.sheets.pendingSync = true;
+        saveLocalState(false);
+        updateSyncUI(navigator.onLine ? "error" : "pending", err.message);
+        if (showFeedback) showToast("No se pudo subir a Sheets (guardado localmente)");
+        return false;
+      }
+    }
+
+    async function pullFromSheets(showFeedback = false, uploadIfEmpty = false) {
+      if (!state.sheets.url) {
+        if (showFeedback) showToast("Configura primero la URL de Google Sheets");
+        return false;
+      }
+      updateSyncUI("syncing");
+      try {
+        const sep = state.sheets.url.includes("?") ? "&" : "?";
+        const url = `${state.sheets.url}${sep}action=get_all&token=${encodeURIComponent(state.sheets.token || "")}&t=${Date.now()}`;
+        const res = await fetch(url, { method: "GET", redirect: "follow" });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Error leyendo Google Sheets");
+
+        if (Array.isArray(data.shifts) && data.shifts.length > 0) {
+          state.shifts = data.shifts;
+          if (data.config) {
+            state.pila = Object.assign(getDefaultPilaConfig(), data.config);
+            syncPilaInputsFromState();
+          }
+          state.sheets.lastSync = data.updatedAt || new Date().toISOString();
+          state.sheets.pendingSync = false;
+          saveLocalState(false);
+          renderAll();
+          updateSyncUI("synced");
+          if (showFeedback) showToast(`Descargados ${data.shifts.length} turnos desde Google Sheets`);
+        } else if (uploadIfEmpty) {
+          await pushToSheets(showFeedback);
+        } else {
+          state.sheets.lastSync = new Date().toISOString();
+          saveLocalState(false);
+          updateSyncUI("synced");
+          if (showFeedback) showToast("La hoja de Google Sheets está vacía. Usa 'Subir todo a Sheets'.");
+        }
+        return true;
+      } catch (err) {
+        updateSyncUI(navigator.onLine ? "error" : "pending", err.message);
+        if (showFeedback) showToast("Error al conectar con Google Sheets");
+        return false;
+      }
+    }
+
+    function openSheetsModal() {
+      document.getElementById("inpSheetsUrl").value = state.sheets.url || "";
+      document.getElementById("inpSheetsToken").value = state.sheets.token || "";
+      document.getElementById("chkAutoSync").checked = state.sheets.autoSync !== false;
+      openModal("modalSheets");
+    }
+
+    async function saveAndConnectSheets() {
+      const url = document.getElementById("inpSheetsUrl").value.trim();
+      const token = document.getElementById("inpSheetsToken").value.trim();
+      const autoSync = document.getElementById("chkAutoSync").checked;
+
+      state.sheets.url = url;
+      state.sheets.token = token;
+      state.sheets.autoSync = autoSync;
+      saveLocalState(false);
+
+      if (!url) {
+        updateSyncUI("local");
+        showToast("Sincronización desactivada (modo local)");
+        return;
+      }
+      await pullFromSheets(true, true);
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE CALENDARIO INFINITO Y RESUMEN VERIFICADO
+    // =========================================================================
+    function formatCOP(val) {
+      return new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        maximumFractionDigits: 0
+      }).format(Math.round(val || 0));
+    }
+
+    function formatCOPExact(val) {
+      return new Intl.NumberFormat("es-CO", {
+        style: "currency",
+        currency: "COP",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(val || 0);
+    }
+
+    function getMonthShifts(year, month, applyFilter = true) {
+      return state.shifts
+        .filter(s => Number(s.year) === year && Number(s.month) === month)
+        .filter(s => !applyFilter || state.sedeFilter === "ALL" || s.sede === state.sedeFilter)
+        .sort((a, b) => (a.day - b.day) || SEDE_ORDER.indexOf(a.sede) - SEDE_ORDER.indexOf(b.sede));
+    }
+
+    function renderFilters() {
+      const wrap = document.getElementById("sedeFilters");
+      let html = `<button class="chip ${state.sedeFilter === "ALL" ? "active" : ""}" onclick="setSedeFilter('ALL')">Todas las sedes</button>`;
+      SEDE_ORDER.forEach(sede => {
+        const cfg = SEDES[sede];
+        html += `<button class="chip ${state.sedeFilter === sede ? "active" : ""}" onclick="setSedeFilter('${sede}')">
+          <span class="swatch" style="background:${cfg.bg};"></span>${sede}
+        </button>`;
+      });
+      wrap.innerHTML = html;
+    }
+
+    function renderCalendar() {
+      document.getElementById("selMonth").value = String(state.month);
+      document.getElementById("inpYear").value = String(state.year);
+      document.getElementById("sheetTitle").textContent = `${MONTHS_ES[state.month - 1]} ${state.year}`;
+
+      const grid = document.getElementById("calendarGrid");
+      const firstDayJs = new Date(state.year, state.month - 1, 1).getDay(); // 0=Dom..6=Sáb
+      const startOffset = (firstDayJs + 6) % 7; // 0=Lun..6=Dom
+      const daysInMonth = new Date(state.year, state.month, 0).getDate();
+      const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+      const monthShifts = getMonthShifts(state.year, state.month, true);
+      const byDay = {};
+      monthShifts.forEach(s => {
+        if (!byDay[s.day]) byDay[s.day] = [];
+        byDay[s.day].push(s);
+      });
+
+      const now = new Date();
+      const isCurrentMonth = now.getFullYear() === state.year && (now.getMonth() + 1) === state.month;
+      const todayDay = now.getDate();
+
+      let html = DOW_ES.map(d => `<div class="cal-dow">${d}</div>`).join("");
+
+      for (let idx = 0; idx < totalCells; idx++) {
+        const dayNum = idx - startOffset + 1;
+        if (dayNum < 1 || dayNum > daysInMonth) {
+          html += `<div class="cal-cell empty"></div>`;
+          continue;
+        }
+        const dayShifts = byDay[dayNum] || [];
+        const isDouble = dayShifts.length > 1;
+        const classes = ["cal-cell"];
+        if (isCurrentMonth && dayNum === todayDay) classes.push("today");
+        if (state.highlightDoubles && isDouble) classes.push("double-highlight");
+
+        const pills = dayShifts.map(s => {
+          const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+          return `<div class="shift-pill" style="background:${cfg.bg}; border-color:${cfg.border};"
+            onclick="event.stopPropagation(); openEditShift('${s.id}')"
+            title="${s.sede} — ${s.type} (${s.hours}h)${s.notes ? ' · ' + s.notes : ''}">
+            <span class="s-name">${s.sede}</span>
+            <span class="s-type">${s.type}</span>
+          </div>`;
+        }).join("");
+
+        html += `<div class="${classes.join(" ")}" onclick="openDayModal(${dayNum})">
+          <div class="day-head">
+            <span class="day-num">${dayNum}</span>
+            ${isDouble ? `<span class="double-tag">x${dayShifts.length}</span>` : ""}
+          </div>
+          ${pills}
+        </div>`;
+      }
+
+      grid.innerHTML = html;
+      renderVerifiedSummary();
+    }
+
+    function renderVerifiedSummary() {
+      const allMonthShifts = getMonthShifts(state.year, state.month, false);
+      const byDayAll = {};
+      allMonthShifts.forEach(s => {
+        byDayAll[s.day] = (byDayAll[s.day] || 0) + 1;
+      });
+      const doubleDays = Object.keys(byDayAll).map(Number).filter(d => byDayAll[d] > 1).sort((a, b) => a - b);
+
+      let rowsHtml = "";
+      let totalHours = 0;
+
+      SEDE_ORDER.forEach(sede => {
+        const list = allMonthShifts.filter(s => s.sede === sede);
+        const hrs = list.reduce((acc, s) => acc + Number(s.hours || 0), 0);
+        totalHours += hrs;
+        const detail = list.length
+          ? list.map(s => `${s.day} (${s.type})`).join(", ")
+          : "Sin asignación";
+        const cfg = SEDES[sede];
+        rowsHtml += `<div class="verified-row">
+          <div style="display:flex; align-items:center; gap:7px; font-weight:700;">
+            <span class="swatch" style="background:${cfg.bg};"></span>${sede}
+          </div>
+          <div style="color:var(--text-muted);">${detail}</div>
+          <div style="font-weight:700; white-space:nowrap;">${list.length} turnos (${hrs} h)</div>
+        </div>`;
+      });
+
+      const doubleText = doubleDays.length
+        ? `Doble asignación: día${doubleDays.length > 1 ? "s" : ""} ${doubleDays.join(", ")} de ${MONTHS_ES[state.month - 1].toLowerCase()}.`
+        : "Sin dobles asignaciones este mes.";
+
+      document.getElementById("verifiedSummary").innerHTML = `
+        <h3>RESUMEN VERIFICADO — ${MONTHS_ES[state.month - 1]} ${state.year}</h3>
+        ${rowsHtml}
+        <div class="verified-total">
+          TOTAL: ${allMonthShifts.length} asignaciones (${totalHours} horas) · ${doubleText}
+        </div>
+      `;
+    }
+
+    function renderListView() {
+      document.getElementById("listTitle").textContent = `Detalle Cronológico — ${MONTHS_ES[state.month - 1]} ${state.year}`;
+      const shifts = getMonthShifts(state.year, state.month, true);
+      const box = document.getElementById("listContainer");
+
+      if (!shifts.length) {
+        box.innerHTML = `<p style="color:var(--text-muted); text-align:center; padding:24px 0;">No hay turnos programados en ${MONTHS_ES[state.month - 1]} ${state.year} para el filtro actual.</p>`;
+        return;
+      }
+
+      box.innerHTML = shifts.map(s => {
+        const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+        const dt = new Date(s.year, s.month - 1, s.day);
+        const dow = DOW_ES[(dt.getDay() + 6) % 7];
+        const pad = n => String(n).padStart(2, "0");
+        return `<div class="list-item">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <span style="min-width:92px; font-weight:700; color:var(--header-dark);">${pad(s.day)}/${pad(s.month)}/${s.year} (${dow})</span>
+            <span style="background:${cfg.bg}; border:1px solid ${cfg.border}; padding:3px 9px; border-radius:6px; font-size:12px; font-weight:700;">${s.sede} · ${s.type}</span>
+            <span style="font-size:12.5px; font-weight:700; color:var(--text-muted);">${s.hours} h</span>
+            ${s.notes ? `<span style="font-size:12px; color:#64748B;">— ${escapeHtml(s.notes)}</span>` : ""}
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-light" onclick="openEditShift('${s.id}')">✏️ Editar</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    // =========================================================================
+    // MÓDULO DE LIQUIDACIÓN PILA Y SIMULADOR DE METAS (COP)
+    // =========================================================================
+    function roundPila(val, active) {
+      return active ? Math.ceil(val / 100) * 100 : Math.round(val);
+    }
+
+    function computePila() {
+      const p = state.pila;
+      let cpoH = Number(p.manualCpoH || 0);
+      let vsH = Number(p.manualVsH || 0);
+
+      if (state.pilaMode === "calendar") {
+        const ms = getMonthShifts(state.year, state.month, false);
+        cpoH = ms.filter(s => (SEDES[s.sede]?.group || "CPO") === "CPO").reduce((a, b) => a + Number(b.hours || 0), 0);
+        vsH  = ms.filter(s => (SEDES[s.sede]?.group || "VS") === "VS").reduce((a, b) => a + Number(b.hours || 0), 0);
+      }
+
+      const totalH = cpoH + vsH;
+      const cpoBruto = cpoH * Number(p.cpoRate || 0);
+      const vsBruto = vsH * Number(p.vsRate || 0);
+      const brutoTotal = cpoBruto + vsBruto;
+
+      const ibcFactor = Number(p.ibcPct || 0) / 100;
+      const saludRate = Number(p.saludPct || 0) / 100;
+      const pensionRate = Number(p.pensionPct || 0) / 100;
+      const arlRate = Number(p.arlPct || 0) / 100;
+      const fspRate = Number(p.fspPct || 0) / 100;
+
+      const ibc = brutoTotal * ibcFactor;
+      const salud = roundPila(ibc * saludRate, p.redondeoPila);
+      const pension = roundPila(ibc * pensionRate, p.redondeoPila);
+      const arl = roundPila(ibc * arlRate, p.redondeoPila);
+      const fsp = roundPila(ibc * fspRate, p.redondeoPila);
+      const totalDesc = salud + pension + arl + fsp;
+      const netoActual = brutoTotal - totalDesc;
+      const faltante = Math.max(0, Number(p.metaNeto || 0) - netoActual);
+      const superavit = Math.max(0, netoActual - Number(p.metaNeto || 0));
+
+      const factorDescEfectivo = ibcFactor * (saludRate + pensionRate + arlRate + fspRate);
+      const cpoNetoH = Number(p.cpoRate || 0) * (1 - factorDescEfectivo);
+      const vsNetoH = Number(p.vsRate || 0) * (1 - factorDescEfectivo);
+      const cpoNetoTurno = cpoNetoH * Number(p.cpoTurnH || 12);
+      const vsNetoTurno = vsNetoH * Number(p.vsTurnH || 9);
+
+      const cpoHorasAdic = cpoNetoH > 0 ? faltante / cpoNetoH : 0;
+      const vsHorasAdic = vsNetoH > 0 ? faltante / vsNetoH : 0;
+      const cpoFracTurnos = Number(p.cpoTurnH || 12) > 0 ? cpoHorasAdic / Number(p.cpoTurnH || 12) : 0;
+      const vsFracTurnos = Number(p.vsTurnH || 9) > 0 ? vsHorasAdic / Number(p.vsTurnH || 9) : 0;
+
+      return {
+        cpoH, vsH, totalH, cpoBruto, vsBruto, brutoTotal, ibc,
+        salud, pension, arl, fsp, totalDesc, netoActual, faltante, superavit,
+        cpoNetoH, vsNetoH, cpoNetoTurno, vsNetoTurno,
+        cpoHorasAdic, vsHorasAdic, cpoFracTurnos, vsFracTurnos,
+        cpoTurnosComp: Math.ceil(cpoFracTurnos),
+        vsTurnosComp: Math.ceil(vsFracTurnos)
+      };
+    }
+
+    function syncPilaInputsFromState() {
+      const p = state.pila;
+      document.getElementById("cfgCpoRate").value = p.cpoRate;
+      document.getElementById("cfgCpoTurnH").value = p.cpoTurnH;
+      document.getElementById("cfgVsRate").value = p.vsRate;
+      document.getElementById("cfgVsTurnH").value = p.vsTurnH;
+      document.getElementById("cfgManualCpoH").value = p.manualCpoH;
+      document.getElementById("cfgManualVsH").value = p.manualVsH;
+      document.getElementById("cfgMetaNeto").value = p.metaNeto;
+      document.getElementById("cfgIbcPct").value = p.ibcPct;
+      document.getElementById("cfgSaludPct").value = p.saludPct;
+      document.getElementById("cfgPensionPct").value = p.pensionPct;
+      document.getElementById("cfgArlPct").value = p.arlPct;
+      document.getElementById("cfgFspPct").value = p.fspPct;
+      document.getElementById("cfgRedondeo").checked = !!p.redondeoPila;
+    }
+
+    function onPilaInput() {
+      state.pila = {
+        cpoRate: Number(document.getElementById("cfgCpoRate").value || 0),
+        cpoTurnH: Number(document.getElementById("cfgCpoTurnH").value || 12),
+        vsRate: Number(document.getElementById("cfgVsRate").value || 0),
+        vsTurnH: Number(document.getElementById("cfgVsTurnH").value || 9),
+        manualCpoH: Number(document.getElementById("cfgManualCpoH").value || 0),
+        manualVsH: Number(document.getElementById("cfgManualVsH").value || 0),
+        metaNeto: Number(document.getElementById("cfgMetaNeto").value || 0),
+        ibcPct: Number(document.getElementById("cfgIbcPct").value || 0),
+        saludPct: Number(document.getElementById("cfgSaludPct").value || 0),
+        pensionPct: Number(document.getElementById("cfgPensionPct").value || 0),
+        arlPct: Number(document.getElementById("cfgArlPct").value || 0),
+        fspPct: Number(document.getElementById("cfgFspPct").value || 0),
+        redondeoPila: document.getElementById("cfgRedondeo").checked
+      };
+      renderPila();
+      scheduleAutoSync();
+    }
+
+    function setPilaMode(mode) {
+      state.pilaMode = mode;
+      document.getElementById("pilaModeCal").classList.toggle("active", mode === "calendar");
+      document.getElementById("pilaModeManual").classList.toggle("active", mode === "manual");
+      document.getElementById("wrapManualCpoH").style.opacity = mode === "manual" ? "1" : "0.5";
+      document.getElementById("wrapManualVsH").style.opacity = mode === "manual" ? "1" : "0.5";
+      document.getElementById("cfgManualCpoH").disabled = mode !== "manual";
+      document.getElementById("cfgManualVsH").disabled = mode !== "manual";
+      renderPila();
+    }
+
+    function resetPilaDefaults() {
+      state.pila = getDefaultPilaConfig();
+      syncPilaInputsFromState();
+      renderPila();
+      scheduleAutoSync();
+      showToast("Parámetros PILA restaurados");
+    }
+
+    function renderPila() {
+      const r = computePila();
+      const modeDesc = state.pilaMode === "calendar"
+        ? `Calculado sobre los turnos del calendario de ${MONTHS_ES[state.month - 1]} ${state.year} (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h).`
+        : `Modo simulación manual (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h).`;
+      document.getElementById("pilaSubtitle").textContent = modeDesc;
+
+      document.getElementById("pilaKpis").innerHTML = `
+        <div class="kpi"><label>Horas Totales</label><div class="val">${r.totalH} h</div></div>
+        <div class="kpi"><label>Devengado Bruto</label><div class="val">${formatCOP(r.brutoTotal)}</div></div>
+        <div class="kpi"><label>IBC (${state.pila.ibcPct}%)</label><div class="val">${formatCOP(r.ibc)}</div></div>
+        <div class="kpi"><label>Total PILA</label><div class="val">${formatCOP(r.totalDesc)}</div></div>
+        <div class="kpi highlight"><label>Ingreso Neto Actual</label><div class="val">${formatCOP(r.netoActual)}</div></div>
+        <div class="kpi ${r.faltante > 0 ? "warn" : "highlight"}">
+          <label>${r.faltante > 0 ? "Faltante para Meta" : "Meta Superada por"}</label>
+          <div class="val">${formatCOP(r.faltante > 0 ? r.faltante : r.superavit)}</div>
+        </div>
+      `;
+
+      document.getElementById("pilaDeductionsTable").innerHTML = `
+        <thead><tr><th>Concepto</th><th class="num">Tarifa / Base</th><th class="num">Valor (COP)</th></tr></thead>
+        <tbody>
+          <tr><td>CPO Bogotá (${r.cpoH} h)</td><td class="num">${formatCOP(state.pila.cpoRate)}/h</td><td class="num">${formatCOP(r.cpoBruto)}</td></tr>
+          <tr><td>Virrey Solís (${r.vsH} h)</td><td class="num">${formatCOP(state.pila.vsRate)}/h</td><td class="num">${formatCOP(r.vsBruto)}</td></tr>
+          <tr style="font-weight:700;"><td>Devengado Bruto Total</td><td class="num">${r.totalH} h</td><td class="num">${formatCOP(r.brutoTotal)}</td></tr>
+          <tr><td>Salud</td><td class="num">${state.pila.saludPct}% IBC</td><td class="num">- ${formatCOP(r.salud)}</td></tr>
+          <tr><td>Pensión</td><td class="num">${state.pila.pensionPct}% IBC</td><td class="num">- ${formatCOP(r.pension)}</td></tr>
+          <tr><td>ARL</td><td class="num">${state.pila.arlPct}% IBC</td><td class="num">- ${formatCOP(r.arl)}</td></tr>
+          <tr><td>FSP</td><td class="num">${state.pila.fspPct}% IBC</td><td class="num">- ${formatCOP(r.fsp)}</td></tr>
+          <tr style="font-weight:700; background:#F8FAFC;"><td>Total Descuentos PILA</td><td class="num">${state.pila.redondeoPila ? "Redondeo ↑100" : "Exacto"}</td><td class="num">- ${formatCOP(r.totalDesc)}</td></tr>
+        </tbody>
+      `;
+
+      document.getElementById("pilaRealValueTable").innerHTML = `
+        <thead><tr><th>Fuente</th><th class="num">Neto Real / Hora</th><th class="num">Neto Real / Turno</th></tr></thead>
+        <tbody>
+          <tr><td>CPO (${state.pila.cpoTurnH} h)</td><td class="num">${formatCOPExact(r.cpoNetoH)}</td><td class="num">${formatCOPExact(r.cpoNetoTurno)}</td></tr>
+          <tr><td>Virrey Solís (${state.pila.vsTurnH} h)</td><td class="num">${formatCOPExact(r.vsNetoH)}</td><td class="num">${formatCOPExact(r.vsNetoTurno)}</td></tr>
+        </tbody>
+      `;
+
+      document.getElementById("pilaSimTable").innerHTML = `
+        <thead><tr><th>Fuente</th><th class="num">Horas Adic.</th><th class="num">Fracción Turnos</th><th class="num">Turnos Completos</th></tr></thead>
+        <tbody>
+          <tr><td>CPO Bogotá</td><td class="num">${r.cpoHorasAdic.toFixed(2)} h</td><td class="num">${r.cpoFracTurnos.toFixed(2)}</td><td class="num"><strong>${r.cpoTurnosComp}</strong></td></tr>
+          <tr><td>Virrey Solís</td><td class="num">${r.vsHorasAdic.toFixed(2)} h</td><td class="num">${r.vsFracTurnos.toFixed(2)}</td><td class="num"><strong>${r.vsTurnosComp}</strong></td></tr>
+        </tbody>
+      `;
+    }
+
+    // =========================================================================
+    // EDICIÓN DE TURNOS (AGREGAR, MODIFICAR, MOVER FECHA, ELIMINAR)
+    // =========================================================================
+    function isoDate(y, m, d) {
+      return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+
+    function openDayModal(day) {
+      const dateStr = isoDate(state.year, state.month, day);
+      const dayShifts = state.shifts.filter(s => s.year === state.year && s.month === state.month && s.day === day);
+      document.getElementById("modalShiftTitle").textContent = `Turnos del ${day} de ${MONTHS_ES[state.month - 1]} ${state.year}`;
+
+      const wrap = document.getElementById("dayExistingShiftsWrap");
+      const listEl = document.getElementById("dayExistingShiftsList");
+
+      if (dayShifts.length) {
+        wrap.classList.remove("hidden");
+        listEl.innerHTML = dayShifts.map(s => {
+          const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+          return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:8px; background:${cfg.bg}; border:1px solid ${cfg.border}; margin-bottom:6px;">
+            <div>
+              <strong>${s.sede} — ${s.type}</strong> (${s.hours} h)
+              ${s.notes ? `<div style="font-size:11.5px; color:#334155;">${escapeHtml(s.notes)}</div>` : ""}
+            </div>
+            <div style="display:flex; gap:5px;">
+              <button class="btn btn-light" style="padding:4px 8px; font-size:11.5px;" onclick="openEditShift('${s.id}')">✏️ Editar</button>
+              <button class="btn btn-danger" style="padding:4px 8px; font-size:11.5px;" onclick="quickDeleteShift('${s.id}', ${day})">🗑️</button>
+            </div>
+          </div>`;
+        }).join("");
+      } else {
+        wrap.classList.add("hidden");
+      }
+
+      resetShiftForm(dateStr);
+      openModal("modalShift");
+    }
+
+    function openShiftModal() {
+      document.getElementById("modalShiftTitle").textContent = "Agregar Nuevo Turno";
+      document.getElementById("dayExistingShiftsWrap").classList.add("hidden");
+      resetShiftForm(isoDate(state.year, state.month, 1));
+      openModal("modalShift");
+    }
+
+    function resetShiftForm(dateStr) {
+      document.getElementById("editShiftId").value = "";
+      document.getElementById("shiftFormLabel").textContent = "AGREGAR NUEVO TURNO";
+      document.getElementById("inpShiftDate").value = dateStr;
+      document.getElementById("inpShiftSede").value = "CPO BOGOTÁ";
+      document.getElementById("inpShiftTypeSelect").value = "D";
+      document.getElementById("wrapCustomType").classList.add("hidden");
+      document.getElementById("inpShiftTypeCustom").value = "";
+      document.getElementById("inpShiftHours").value = 12;
+      document.getElementById("inpShiftNotes").value = "";
+      document.getElementById("btnDeleteShift").classList.add("hidden");
+    }
+
+    function openEditShift(id) {
+      const s = state.shifts.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById("modalShiftTitle").textContent = `Editar Turno — ${s.sede}`;
+      document.getElementById("dayExistingShiftsWrap").classList.add("hidden");
+      document.getElementById("shiftFormLabel").textContent = "MODIFICAR TURNO EXISTENTE";
+      document.getElementById("editShiftId").value = s.id;
+      document.getElementById("inpShiftDate").value = isoDate(s.year, s.month, s.day);
+      document.getElementById("inpShiftSede").value = s.sede;
+
+      const known = ["D", "N", "NH2", "MO", "MT/O"];
+      if (known.includes(s.type)) {
+        document.getElementById("inpShiftTypeSelect").value = s.type;
+        document.getElementById("wrapCustomType").classList.add("hidden");
+      } else {
+        document.getElementById("inpShiftTypeSelect").value = "CUSTOM";
+        document.getElementById("wrapCustomType").classList.remove("hidden");
+        document.getElementById("inpShiftTypeCustom").value = s.type;
+      }
+
+      document.getElementById("inpShiftHours").value = s.hours;
+      document.getElementById("inpShiftNotes").value = s.notes || "";
+      document.getElementById("btnDeleteShift").classList.remove("hidden");
+      openModal("modalShift");
+    }
+
+    function onTypeSelectChange() {
+      const val = document.getElementById("inpShiftTypeSelect").value;
+      document.getElementById("wrapCustomType").classList.toggle("hidden", val !== "CUSTOM");
+      autoSuggestHours();
+    }
+
+    function autoSuggestHours() {
+      const sede = document.getElementById("inpShiftSede").value;
+      const type = document.getElementById("inpShiftTypeSelect").value;
+      let h = SEDES[sede]?.defaultHours || 12;
+      if (type === "MT/O") h = 4;
+      if (type === "N" || type === "NH2") h = 12;
+      document.getElementById("inpShiftHours").value = h;
+    }
+
+    function saveShiftForm() {
+      const dateVal = document.getElementById("inpShiftDate").value;
+      if (!dateVal) { showToast("Selecciona una fecha válida"); return; }
+      const [y, m, d] = dateVal.split("-").map(Number);
+      const sede = document.getElementById("inpShiftSede").value;
+      const typeSel = document.getElementById("inpShiftTypeSelect").value;
+      const type = typeSel === "CUSTOM"
+        ? (document.getElementById("inpShiftTypeCustom").value.trim().toUpperCase() || "D")
+        : typeSel;
+      const hours = Number(document.getElementById("inpShiftHours").value || 0);
+      const notes = document.getElementById("inpShiftNotes").value.trim();
+      const editId = document.getElementById("editShiftId").value;
+
+      if (editId) {
+        const idx = state.shifts.findIndex(x => x.id === editId);
+        if (idx >= 0) {
+          state.shifts[idx] = { id: editId, year: y, month: m, day: d, sede, type, hours, notes };
+        }
+        showToast("Turno actualizado");
+      } else {
+        const newId = `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        state.shifts.push({ id: newId, year: y, month: m, day: d, sede, type, hours, notes });
+        showToast("Turno agregado");
+      }
+
+      state.year = y;
+      state.month = m;
+      closeModal("modalShift");
+      renderAll();
+      scheduleAutoSync();
+    }
+
+    function deleteEditingShift() {
+      const id = document.getElementById("editShiftId").value;
+      if (!id) return;
+      state.shifts = state.shifts.filter(x => x.id !== id);
+      closeModal("modalShift");
+      renderAll();
+      scheduleAutoSync();
+      showToast("Turno eliminado");
+    }
+
+    function quickDeleteShift(id, day) {
+      state.shifts = state.shifts.filter(x => x.id !== id);
+      renderAll();
+      scheduleAutoSync();
+      openDayModal(day);
+      showToast("Turno eliminado");
+    }
+
+    // =========================================================================
+    // EXPORTACIÓN NATIVA A PDF 1.4 / PNG (CON <canvas>, SIN BLOQUEOS)
+    // =========================================================================
+    function openExportModal() {
+      openModal("modalExport");
+      setTimeout(renderExportCanvas, 30);
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function renderExportCanvas() {
+      const canvas = document.getElementById("exportCanvas");
+      const orient = document.getElementById("expOrientation").value;
+      const includePila = document.getElementById("expIncludePila").checked;
+
+      const W = orient === "landscape" ? 2200 : 1650;
+      const H = orient === "landscape" ? 1700 : 2150;
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(0, 0, W, H);
+
+      // Títulos
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#1E293B";
+      ctx.font = "bold 54px Arial";
+      ctx.fillText(`${MONTHS_ES[state.month - 1]} ${state.year}`, W / 2, 92);
+
+      ctx.fillStyle = "#334155";
+      ctx.font = "bold 30px Arial";
+      ctx.fillText("FELIPE JIMÉNEZ — CONSOLIDADO DE TURNOS", W / 2, 138);
+
+      ctx.fillStyle = "#64748B";
+      ctx.font = "22px Arial";
+      ctx.fillText("CPO Bogotá · Soacha · Suba · Américas", W / 2, 174);
+
+      const marginX = 75;
+      const gridTop = 210;
+      const footerH = includePila ? 460 : 300;
+      const gridW = W - marginX * 2;
+      const headerH = 54;
+      const gridH = H - gridTop - footerH - headerH;
+
+      const firstDayJs = new Date(state.year, state.month - 1, 1).getDay();
+      const startOffset = (firstDayJs + 6) % 7;
+      const daysInMonth = new Date(state.year, state.month, 0).getDate();
+      const nRows = Math.ceil((startOffset + daysInMonth) / 7);
+      const cellW = gridW / 7;
+      const cellH = gridH / nRows;
+
+      // Cabecera días
+      for (let c = 0; c < 7; c++) {
+        const x = marginX + c * cellW;
+        ctx.fillStyle = "#D9E2EC";
+        ctx.fillRect(x, gridTop, cellW, headerH);
+        ctx.strokeStyle = "#64748B";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, gridTop, cellW, headerH);
+        ctx.fillStyle = "#1E293B";
+        ctx.font = "bold 24px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(DOW_ES[c], x + cellW / 2, gridTop + 36);
+      }
+
+      const monthShifts = getMonthShifts(state.year, state.month, false);
+      const byDay = {};
+      monthShifts.forEach(s => {
+        if (!byDay[s.day]) byDay[s.day] = [];
+        byDay[s.day].push(s);
+      });
+
+      // Celdas
+      for (let r = 0; r < nRows; r++) {
+        for (let c = 0; c < 7; c++) {
+          const idx = r * 7 + c;
+          const dayNum = idx - startOffset + 1;
+          const x = marginX + c * cellW;
+          const y = gridTop + headerH + r * cellH;
+
+          ctx.fillStyle = (dayNum >= 1 && dayNum <= daysInMonth) ? "#F8FAFC" : "#FFFFFF";
+          ctx.fillRect(x, y, cellW, cellH);
+          ctx.strokeStyle = "#94A3B8";
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(x, y, cellW, cellH);
+
+          if (dayNum >= 1 && dayNum <= daysInMonth) {
+            ctx.fillStyle = "#1E293B";
+            ctx.font = "bold 24px Arial";
+            ctx.textAlign = "left";
+            ctx.fillText(String(dayNum), x + 12, y + 32);
+
+            const list = byDay[dayNum] || [];
+            const pillH = Math.min(54, (cellH - 48) / Math.max(1, list.length) - 6);
+            list.forEach((s, i) => {
+              const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+              const px = x + 10;
+              const py = y + 42 + i * (pillH + 7);
+              const pw = cellW - 20;
+              roundRectPath(ctx, px, py, pw, pillH, 8);
+              ctx.fillStyle = cfg.bg;
+              ctx.fill();
+              ctx.strokeStyle = "#64748B";
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+
+              ctx.fillStyle = "#0F172A";
+              ctx.textAlign = "center";
+              ctx.font = "bold 17px Arial";
+              ctx.fillText(s.sede, px + pw / 2, py + pillH * 0.43);
+              ctx.font = "bold 18px Arial";
+              ctx.fillText(s.type, px + pw / 2, py + pillH * 0.82);
+            });
+          }
+        }
+      }
+
+      // Resumen inferior
+      let ry = gridTop + headerH + gridH + 42;
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#1E293B";
+      ctx.font = "bold 26px Arial";
+      ctx.fillText("RESUMEN VERIFICADO", marginX, ry);
+      ry += 34;
+
+      let totalH = 0;
+      const doubleDays = Object.keys(byDay).map(Number).filter(d => byDay[d].length > 1).sort((a, b) => a - b);
+
+      SEDE_ORDER.forEach(sede => {
+        const list = monthShifts.filter(s => s.sede === sede);
+        const hrs = list.reduce((a, b) => a + Number(b.hours || 0), 0);
+        totalH += hrs;
+        const cfg = SEDES[sede];
+
+        roundRectPath(ctx, marginX, ry - 18, 24, 22, 4);
+        ctx.fillStyle = cfg.bg;
+        ctx.fill();
+        ctx.strokeStyle = "#64748B";
+        ctx.stroke();
+
+        ctx.fillStyle = "#1E293B";
+        ctx.font = "bold 21px Arial";
+        ctx.fillText(`${sede}:`, marginX + 34, ry);
+
+        const detail = list.length ? list.map(s => `${s.day} (${s.type})`).join(", ") : "Sin asignación";
+        ctx.fillStyle = "#334155";
+        ctx.font = "21px Arial";
+        ctx.fillText(`${detail}   |   ${list.length} turnos (${hrs} h)`, marginX + 230, ry);
+        ry += 34;
+      });
+
+      ry += 10;
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "bold 23px Arial";
+      const dblTxt = doubleDays.length ? `Doble asignación: ${doubleDays.join(", ")} de ${MONTHS_ES[state.month - 1].toLowerCase()}.` : "Sin dobles asignaciones.";
+      ctx.fillText(`TOTAL: ${monthShifts.length} asignaciones (${totalH} h) · ${dblTxt}`, marginX, ry);
+
+      if (includePila) {
+        const prevMode = state.pilaMode;
+        state.pilaMode = "calendar";
+        const r = computePila();
+        state.pilaMode = prevMode;
+
+        ry += 44;
+        ctx.strokeStyle = "#CBD5E1";
+        ctx.beginPath();
+        ctx.moveTo(marginX, ry - 20);
+        ctx.lineTo(W - marginX, ry - 20);
+        ctx.stroke();
+
+        ctx.fillStyle = "#1E293B";
+        ctx.font = "bold 24px Arial";
+        ctx.fillText("RESUMEN FINANCIERO PILA (COP)", marginX, ry + 8);
+        ctx.font = "21px Arial";
+        ctx.fillStyle = "#334155";
+        ctx.fillText(`Devengado Bruto: ${formatCOP(r.brutoTotal)}   |   IBC (${state.pila.ibcPct}%): ${formatCOP(r.ibc)}   |   Total PILA: ${formatCOP(r.totalDesc)}`, marginX, ry + 44);
+        ctx.fillStyle = "#065F46";
+        ctx.font = "bold 23px Arial";
+        ctx.fillText(`Ingreso Neto Estimado: ${formatCOP(r.netoActual)}   |   Salud: ${formatCOP(r.salud)} · Pensión: ${formatCOP(r.pension)} · ARL: ${formatCOP(r.arl)}`, marginX, ry + 80);
+      }
+    }
+
+    function downloadCanvasPNG() {
+      const canvas = document.getElementById("exportCanvas");
+      const link = document.createElement("a");
+      link.download = `Turnos_Felipe_Jimenez_${MONTHS_ES[state.month - 1]}_${state.year}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast("Imagen PNG descargada");
+    }
+
+    // Generador PDF 1.4 puro en JavaScript (100% offline, compatible con Android/iPad/Windows)
+    function downloadCanvasPDF() {
+      const canvas = document.getElementById("exportCanvas");
+      const orient = document.getElementById("expOrientation").value;
+      const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      const b64 = jpegDataUrl.split(",")[1];
+      const binStr = atob(b64);
+      const imgBytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) imgBytes[i] = binStr.charCodeAt(i);
+
+      // Tamaño Carta en puntos PDF (72 dpi)
+      const pageW = orient === "landscape" ? 792 : 612;
+      const pageH = orient === "landscape" ? 612 : 792;
+      const margin = 18;
+      const maxW = pageW - margin * 2;
+      const maxH = pageH - margin * 2;
+      const scale = Math.min(maxW / canvas.width, maxH / canvas.height);
+      const drawW = (canvas.width * scale).toFixed(2);
+      const drawH = (canvas.height * scale).toFixed(2);
+      const drawX = ((pageW - Number(drawW)) / 2).toFixed(2);
+      const drawY = ((pageH - Number(drawH)) / 2).toFixed(2);
+
+      const enc = new TextEncoder();
+      const chunks = [];
+      const offsets = [];
+      let pos = 0;
+
+      const pushBytes = (u8) => { chunks.push(u8); pos += u8.length; };
+      const pushStr = (s) => pushBytes(enc.encode(s));
+
+      pushStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+
+      const addObj = (id, bodyStr, binaryStream = null) => {
+        offsets[id] = pos;
+        pushStr(`${id} 0 obj\n${bodyStr}`);
+        if (binaryStream) {
+          pushStr("\nstream\n");
+          pushBytes(binaryStream);
+          pushStr("\nendstream\n");
+        }
+        pushStr("endobj\n");
+      };
+
+      addObj(1, "<< /Type /Catalog /Pages 2 0 R >>\n");
+      addObj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n");
+      addObj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\n`);
+      addObj(4, `<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>`, imgBytes);
+
+      const contentStr = `q\n${drawW} 0 0 ${drawH} ${drawX} ${drawY} cm\n/Im0 Do\nQ\n`;
+      const contentBytes = enc.encode(contentStr);
+      addObj(5, `<< /Length ${contentBytes.length} >>`, contentBytes);
+
+      const xrefPos = pos;
+      pushStr("xref\n0 6\n0000000000 65535 f \n");
+      for (let i = 1; i <= 5; i++) {
+        pushStr(String(offsets[i]).padStart(10, "0") + " 00000 n \n");
+      }
+      pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+
+      const blob = new Blob(chunks, { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Turnos_Felipe_Jimenez_${MONTHS_ES[state.month - 1]}_${state.year}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast("PDF generado y descargado");
+    }
+
+    // =========================================================================
+    // EXPORTACIÓN .ICS (GOOGLE CALENDAR / APPLE CALENDAR) Y RESPALDO JSON
+    // =========================================================================
+    function exportICS() {
+      const ms = getMonthShifts(state.year, state.month, false);
+      if (!ms.length) { showToast("No hay turnos en este mes para exportar"); return; }
+
+      const pad = n => String(n).padStart(2, "0");
+      const lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Felipe Jimenez//Turnos Medicos//ES",
+        "CALSCALE:GREGORIAN"
+      ];
+
+      ms.forEach(s => {
+        const isCpo = (SEDES[s.sede]?.group || "CPO") === "CPO";
+        const tInfo = SHIFT_TIMES[s.type] || { cpo: ["07:00", "19:00"], vs: ["07:00", "16:00"] };
+        const [st, en] = isCpo ? tInfo.cpo : tInfo.vs;
+        const [sh, sm] = st.split(":").map(Number);
+        const [eh, em] = en.split(":").map(Number);
+
+        const startDt = new Date(s.year, s.month - 1, s.day, sh, sm);
+        const endDt = new Date(s.year, s.month - 1, s.day, eh, em);
+        if (endDt <= startDt) endDt.setDate(endDt.getDate() + 1);
+
+        const fmt = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+        lines.push("BEGIN:VEVENT");
+        lines.push(`UID:${s.id}@turnos-felipe`);
+        lines.push(`DTSTART;TZID=America/Bogota:${fmt(startDt)}`);
+        lines.push(`DTEND;TZID=America/Bogota:${fmt(endDt)}`);
+        lines.push(`SUMMARY:${s.sede} (${s.type})`);
+        lines.push(`DESCRIPTION:Turno ${s.type} - ${s.hours}h${s.notes ? " | " + s.notes : ""}`);
+        lines.push(`LOCATION:${s.sede}, Bogotá`);
+        lines.push("END:VEVENT");
+      });
+
+      lines.push("END:VCALENDAR");
+      const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Turnos_${MONTHS_ES[state.month - 1]}_${state.year}.ics`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(`Exportados ${ms.length} turnos (.ICS)`);
+    }
+
+    function openBackupModal() { openModal("modalBackup"); }
+
+    function exportJSON() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        shifts: state.shifts,
+        pila: state.pila
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `Respaldo_Turnos_Felipe_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast("Respaldo JSON descargado");
+    }
+
+    function importJSON(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (Array.isArray(data.shifts)) state.shifts = data.shifts;
+          if (data.pila) {
+            state.pila = Object.assign(getDefaultPilaConfig(), data.pila);
+            syncPilaInputsFromState();
+          }
+          closeModal("modalBackup");
+          renderAll();
+          scheduleAutoSync();
+          showToast("Respaldo importado correctamente");
+        } catch {
+          showToast("Archivo JSON inválido");
+        }
+      };
+      reader.readAsText(file);
+      ev.target.value = "";
+    }
+
+    function resetOfficialData() {
+      if (!confirm("¿Restaurar los turnos oficiales precargados de Octubre y Noviembre 2026? Esto reemplazará los cambios locales.")) return;
+      state.shifts = getOfficialSeedShifts();
+      state.pila = getDefaultPilaConfig();
+      syncPilaInputsFromState();
+      closeModal("modalBackup");
+      renderAll();
+      scheduleAutoSync();
+      showToast("Datos oficiales restaurados");
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN Y UTILIDADES UI
+    // =========================================================================
+    function switchView(view) {
+      state.view = view;
+      document.getElementById("tabCalendar").classList.toggle("active", view === "calendar");
+      document.getElementById("tabList").classList.toggle("active", view === "list");
+      document.getElementById("tabPila").classList.toggle("active", view === "pila");
+
+      document.getElementById("calendarToolbar").classList.toggle("hidden", view === "pila");
+      document.getElementById("viewCalendar").classList.toggle("hidden", view !== "calendar");
+      document.getElementById("viewList").classList.toggle("hidden", view !== "list");
+      document.getElementById("viewPila").classList.toggle("hidden", view !== "pila");
+      renderAll();
+    }
+
+    function stepMonth(delta) {
+      let m = state.month + delta;
+      let y = state.year;
+      if (m < 1) { m = 12; y -= 1; }
+      if (m > 12) { m = 1; y += 1; }
+      state.month = m;
+      state.year = y;
+      renderAll();
+    }
+
+    function stepYear(delta) {
+      state.year += delta;
+      renderAll();
+    }
+
+    function onMonthYearSelect() {
+      state.month = Number(document.getElementById("selMonth").value);
+      const y = Number(document.getElementById("inpYear").value);
+      if (y >= 1970 && y <= 2200) state.year = y;
+      renderAll();
+    }
+
+    function jumpTo(y, m) {
+      state.year = y;
+      state.month = m;
+      renderAll();
+    }
+
+    function jumpToday() {
+      const now = new Date();
+      state.year = now.getFullYear();
+      state.month = now.getMonth() + 1;
+      renderAll();
+    }
+
+    function setSedeFilter(sede) {
+      state.sedeFilter = sede;
+      renderAll();
+    }
+
+    function toggleHighlightDoubles() {
+      state.highlightDoubles = !state.highlightDoubles;
+      const btn = document.getElementById("btnHighlightDoubles");
+      btn.classList.toggle("btn-primary", state.highlightDoubles);
+      btn.classList.toggle("btn-light", !state.highlightDoubles);
+      renderCalendar();
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function renderAll() {
+      renderFilters();
+      renderCalendar();
+      renderListView();
+      renderPila();
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    (function init() {
+      const selM = document.getElementById("selMonth");
+      selM.innerHTML = MONTHS_ES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+
+      loadLocalState();
+      syncPilaInputsFromState();
+      setPilaMode("calendar");
+      renderAll();
+
+      // Registrar Service Worker para instalación PWA (Android, iPad, Windows)
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+
+      // Sincronización inicial con Google Sheets si está configurado
+      if (state.sheets.url) {
+        if (state.sheets.pendingSync) {
+          pushToSheets(false);
+        } else if (state.sheets.autoSync) {
+          pullFromSheets(false, true);
+        } else {
+          updateSyncUI("synced");
+        }
+      } else {
+        updateSyncUI("local");
+      }
+
+      // Reintentar sincronización automáticamente al recuperar señal
+      window.addEventListener("online", () => {
+        if (state.sheets.url && state.sheets.pendingSync) {
+          pushToSheets(true);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

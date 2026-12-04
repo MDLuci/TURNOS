@@ -1,0 +1,25 @@
+{
+  "name": "Turnos Médicos — Felipe Jiménez",
+  "short_name": "Turnos Med",
+  "description": "Calendario perpetuo de turnos médicos, liquidación PILA y metas en COP sincronizado con Google Sheets.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F5F6F8",
+  "theme_color": "#1E293B",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
