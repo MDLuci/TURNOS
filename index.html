@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Turnos Médicos — Felipe Jiménez</title>
+  <title>Turnos Médicos — Consolidado</title>
 
   <!-- PWA Multiplataforma (Android, iPadOS/iOS, Windows) -->
   <link rel="manifest" href="./manifest.json" />
@@ -605,7 +605,7 @@
       <div class="brand">
         <div class="brand-dot">🩺</div>
         <div>
-          <h1>TURNOS MÉDICOS — FELIPE JIMÉNEZ</h1>
+          <h1 id="topBrandTitle">TURNOS MÉDICOS</h1>
           <small>Calendario Perpetuo · Liquidación PILA (COP) · Google Sheets</small>
         </div>
       </div>
@@ -632,8 +632,6 @@
         <button class="seg-btn" id="tabPila" onclick="switchView('pila')">💰 Liquidación PILA</button>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button class="btn btn-light" onclick="jumpTo(2026, 10)">Oct 2026</button>
-        <button class="btn btn-light" onclick="jumpTo(2026, 11)">Nov 2026</button>
         <button class="btn btn-light" onclick="jumpToday()">Mes actual</button>
       </div>
     </div>
@@ -660,8 +658,8 @@
     <!-- VIEW: CALENDAR -->
     <section id="viewCalendar" class="card">
       <div class="cal-sheet-header">
-        <h2 id="sheetTitle">NOVIEMBRE 2026</h2>
-        <div class="sub">FELIPE JIMÉNEZ — CONSOLIDADO DE TURNOS</div>
+        <h2 id="sheetTitle">CALENDARIO</h2>
+        <div class="sub" id="sheetSubtitle">CONSOLIDADO DE TURNOS</div>
         <div class="sedes-line">CPO Bogotá · Soacha · Suba · Américas</div>
       </div>
 
@@ -701,6 +699,10 @@
         <div class="card">
           <h4 style="margin:0 0 10px;">Parámetros de Liquidación y Tarifas (COP)</h4>
           <div class="form-grid">
+            <div class="field full">
+              <label>Nombre para encabezados y PDF (opcional, se guarda en Sheets)</label>
+              <input type="text" id="cfgOwnerName" placeholder="Ej. DR. TU NOMBRE" oninput="onPilaInput()" />
+            </div>
             <div class="field">
               <label>Tarifa/hora CPO (COP)</label>
               <input type="number" id="cfgCpoRate" step="1000" oninput="onPilaInput()" />
@@ -830,7 +832,7 @@
           </div>
           <div class="field full">
             <label>Notas / Cambios con colegas (opcional)</label>
-            <input type="text" id="inpShiftNotes" placeholder="Ej. Cambio con Dr. Ortiz, turno extra..." />
+            <input type="text" id="inpShiftNotes" placeholder="Ej. Cambio de turno, turno adicional..." />
           </div>
         </div>
       </div>
@@ -953,7 +955,7 @@
             ⬆️ Importar JSON
             <input type="file" id="inpImportJson" accept=".json,application/json" style="display:none;" onchange="importJSON(event)" />
           </label>
-          <button class="btn btn-danger" onclick="resetOfficialData()">↺ Restaurar Oct/Nov 2026</button>
+          <button class="btn btn-danger" onclick="clearLocalData()">🗑️ Vaciar datos locales</button>
         </div>
       </div>
       <div class="modal-foot">
@@ -991,43 +993,16 @@
       "MT/O": { cpo: ["14:00", "18:00"], vs: ["14:00", "18:00"] }
     };
 
-    function getOfficialSeedShifts() {
-      const list = [];
-      const add = (y, m, d, sede, type, hours, notes = "") => {
-        list.push({ id: `seed-${y}-${m}-${d}-${sede.slice(0,3)}-${type}`, year: y, month: m, day: d, sede, type, hours, notes });
-      };
-
-      // OCTUBRE 2026 (20 asignaciones verificadas; dobles: 6, 12, 30)
-      [4, 5, 11, 22].forEach(d => add(2026, 10, d, "CPO BOGOTÁ", "D", 12));
-      [12, 24].forEach(d => add(2026, 10, d, "CPO BOGOTÁ", "N", 12));
-      [6, 18, 30].forEach(d => add(2026, 10, d, "CPO BOGOTÁ", "NH2", 12));
-      [1, 6, 7, 19, 21, 28].forEach(d => add(2026, 10, d, "SOACHA", "D", 9));
-      [9, 12, 15].forEach(d => add(2026, 10, d, "SUBA", "D", 9));
-      [8, 30].forEach(d => add(2026, 10, d, "AMÉRICAS", "D", 9));
-
-      // NOVIEMBRE 2026 (14 asignaciones, 139 horas verificadas; doble: 5)
-      add(2026, 11, 1,  "CPO BOGOTÁ", "MO",   12, "Mañana Olaya");
-      add(2026, 11, 5,  "CPO BOGOTÁ", "N",    12, "Noche Olaya");
-      add(2026, 11, 17, "CPO BOGOTÁ", "N",    12, "Noche Olaya");
-      add(2026, 11, 22, "CPO BOGOTÁ", "D",    12, "Diurno Olaya");
-      add(2026, 11, 23, "CPO BOGOTÁ", "NH2",  12, "Noche H2 Olaya");
-      add(2026, 11, 26, "CPO BOGOTÁ", "MT/O", 4,  "Módulo Tarde Olaya");
-      add(2026, 11, 29, "CPO BOGOTÁ", "N",    12, "Noche Olaya");
-      [3, 5, 18, 19, 27].forEach(d => add(2026, 11, d, "SUBA", "D", 9));
-      [4, 20].forEach(d => add(2026, 11, d, "AMÉRICAS", "D", 9));
-
-      return list;
-    }
-
     function getDefaultPilaConfig() {
       return {
-        cpoRate: 94000,
+        ownerName: "",
+        cpoRate: 0,
         cpoTurnH: 12,
-        vsRate: 88000,
+        vsRate: 0,
         vsTurnH: 9,
-        manualCpoH: 122,
-        manualVsH: 99,
-        metaNeto: 20000000,
+        manualCpoH: 0,
+        manualVsH: 0,
+        metaNeto: 0,
         ibcPct: 40,
         saludPct: 12.5,
         pensionPct: 16,
@@ -1037,19 +1012,25 @@
       };
     }
 
+    function getHeaderSubtitle() {
+      const name = (state.pila.ownerName || "").trim().toUpperCase();
+      return name ? `${name} — CONSOLIDADO DE TURNOS` : "CONSOLIDADO DE TURNOS";
+    }
+
     // =========================================================================
     // ESTADO DE LA APLICACIÓN Y ALMACENAMIENTO LOCAL
     // =========================================================================
     const STORAGE_KEYS = {
-      SHIFTS: "fj_turnos_shifts_v2",
-      PILA: "fj_turnos_pila_v2",
-      SHEETS: "fj_turnos_sheets_cfg_v2"
+      SHIFTS: "turnos_med_shifts_v1",
+      PILA: "turnos_med_pila_v1",
+      SHEETS: "turnos_med_sheets_cfg_v1"
     };
 
+    const _nowInit = new Date();
     let state = {
       view: "calendar",
-      year: 2026,
-      month: 11,
+      year: _nowInit.getFullYear(),
+      month: _nowInit.getMonth() + 1,
       sedeFilter: "ALL",
       highlightDoubles: false,
       pilaMode: "calendar",
@@ -1063,9 +1044,9 @@
     function loadLocalState() {
       try {
         const s = localStorage.getItem(STORAGE_KEYS.SHIFTS);
-        state.shifts = s ? JSON.parse(s) : getOfficialSeedShifts();
+        state.shifts = s ? JSON.parse(s) : [];
       } catch {
-        state.shifts = getOfficialSeedShifts();
+        state.shifts = [];
       }
       try {
         const p = localStorage.getItem(STORAGE_KEYS.PILA);
@@ -1193,7 +1174,7 @@
           renderAll();
           updateSyncUI("synced");
           if (showFeedback) showToast(`Descargados ${data.shifts.length} turnos desde Google Sheets`);
-        } else if (uploadIfEmpty) {
+        } else if (uploadIfEmpty && state.shifts.length > 0) {
           await pushToSheets(showFeedback);
         } else {
           state.sheets.lastSync = new Date().toISOString();
@@ -1277,6 +1258,9 @@
       document.getElementById("selMonth").value = String(state.month);
       document.getElementById("inpYear").value = String(state.year);
       document.getElementById("sheetTitle").textContent = `${MONTHS_ES[state.month - 1]} ${state.year}`;
+      document.getElementById("sheetSubtitle").textContent = getHeaderSubtitle();
+      const _owner = (state.pila.ownerName || "").trim().toUpperCase();
+      document.getElementById("topBrandTitle").textContent = _owner ? `TURNOS MÉDICOS — ${_owner}` : "TURNOS MÉDICOS";
 
       const grid = document.getElementById("calendarGrid");
       const firstDayJs = new Date(state.year, state.month - 1, 1).getDay(); // 0=Dom..6=Sáb
@@ -1464,6 +1448,7 @@
 
     function syncPilaInputsFromState() {
       const p = state.pila;
+      document.getElementById("cfgOwnerName").value = p.ownerName || "";
       document.getElementById("cfgCpoRate").value = p.cpoRate;
       document.getElementById("cfgCpoTurnH").value = p.cpoTurnH;
       document.getElementById("cfgVsRate").value = p.vsRate;
@@ -1481,6 +1466,7 @@
 
     function onPilaInput() {
       state.pila = {
+        ownerName: document.getElementById("cfgOwnerName").value.trim(),
         cpoRate: Number(document.getElementById("cfgCpoRate").value || 0),
         cpoTurnH: Number(document.getElementById("cfgCpoTurnH").value || 12),
         vsRate: Number(document.getElementById("cfgVsRate").value || 0),
@@ -1495,6 +1481,7 @@
         fspPct: Number(document.getElementById("cfgFspPct").value || 0),
         redondeoPila: document.getElementById("cfgRedondeo").checked
       };
+      renderCalendar();
       renderPila();
       scheduleAutoSync();
     }
@@ -1761,7 +1748,7 @@
 
       ctx.fillStyle = "#334155";
       ctx.font = "bold 30px Arial";
-      ctx.fillText("FELIPE JIMÉNEZ — CONSOLIDADO DE TURNOS", W / 2, 138);
+      ctx.fillText(getHeaderSubtitle(), W / 2, 138);
 
       ctx.fillStyle = "#64748B";
       ctx.font = "22px Arial";
@@ -1915,7 +1902,7 @@
     function downloadCanvasPNG() {
       const canvas = document.getElementById("exportCanvas");
       const link = document.createElement("a");
-      link.download = `Turnos_Felipe_Jimenez_${MONTHS_ES[state.month - 1]}_${state.year}.png`;
+      link.download = `Turnos_${MONTHS_ES[state.month - 1]}_${state.year}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
       showToast("Imagen PNG descargada");
@@ -1984,7 +1971,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Turnos_Felipe_Jimenez_${MONTHS_ES[state.month - 1]}_${state.year}.pdf`;
+      a.download = `Turnos_${MONTHS_ES[state.month - 1]}_${state.year}.pdf`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       showToast("PDF generado y descargado");
@@ -2001,7 +1988,7 @@
       const lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Felipe Jimenez//Turnos Medicos//ES",
+        "PRODID:-//Turnos Medicos//Calendario//ES",
         "CALSCALE:GREGORIAN"
       ];
 
@@ -2018,7 +2005,7 @@
 
         const fmt = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
         lines.push("BEGIN:VEVENT");
-        lines.push(`UID:${s.id}@turnos-felipe`);
+        lines.push(`UID:${s.id}@turnos-medicos`);
         lines.push(`DTSTART;TZID=America/Bogota:${fmt(startDt)}`);
         lines.push(`DTEND;TZID=America/Bogota:${fmt(endDt)}`);
         lines.push(`SUMMARY:${s.sede} (${s.type})`);
@@ -2050,7 +2037,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Respaldo_Turnos_Felipe_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `Respaldo_Turnos_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
       showToast("Respaldo JSON descargado");
@@ -2080,15 +2067,15 @@
       ev.target.value = "";
     }
 
-    function resetOfficialData() {
-      if (!confirm("¿Restaurar los turnos oficiales precargados de Octubre y Noviembre 2026? Esto reemplazará los cambios locales.")) return;
-      state.shifts = getOfficialSeedShifts();
+    function clearLocalData() {
+      if (!confirm("¿Vaciar todos los turnos y parámetros guardados en este dispositivo? (No borrará tu Google Sheet hasta que sincronices o subas cambios).")) return;
+      state.shifts = [];
       state.pila = getDefaultPilaConfig();
       syncPilaInputsFromState();
+      saveLocalState(false);
       closeModal("modalBackup");
       renderAll();
-      scheduleAutoSync();
-      showToast("Datos oficiales restaurados");
+      showToast("Datos locales vaciados");
     }
 
     // =========================================================================
