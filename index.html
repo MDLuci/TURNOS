@@ -660,7 +660,7 @@
       <div class="cal-sheet-header">
         <h2 id="sheetTitle">CALENDARIO</h2>
         <div class="sub" id="sheetSubtitle">CONSOLIDADO DE TURNOS</div>
-        <div class="sedes-line">CPO Bogotá · Soacha · Suba · Américas</div>
+        <div class="sedes-line" id="sheetSedesLine">CPO Bogotá · Soacha · Suba · Américas</div>
       </div>
 
       <div class="cal-grid" id="calendarGrid"></div>
@@ -764,6 +764,10 @@
           <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
             <button class="btn btn-light" onclick="resetPilaDefaults()">Restaurar parámetros base</button>
           </div>
+          <div style="margin-top:14px; padding-top:12px; border-top:1px solid #E2E8F0;">
+            <h5 style="margin:0 0 8px; font-size:12.5px; color:var(--header-mid); text-transform:uppercase;">Sedes personalizadas</h5>
+            <div id="customSedesManager"></div>
+          </div>
         </div>
 
         <!-- Desglose PILA y Valor Neto Real -->
@@ -804,12 +808,31 @@
           </div>
           <div class="field">
             <label>Sede</label>
-            <select id="inpShiftSede" onchange="autoSuggestHours()">
-              <option value="CPO BOGOTÁ">CPO BOGOTÁ</option>
-              <option value="SOACHA">SOACHA (Virrey Solís)</option>
-              <option value="SUBA">SUBA (Virrey Solís)</option>
-              <option value="AMÉRICAS">AMÉRICAS (Virrey Solís)</option>
-            </select>
+            <select id="inpShiftSede" onchange="onSedeSelectChange()"></select>
+          </div>
+          <div class="field full hidden" id="wrapCustomSede" style="background:#F8FAFC; border:1px solid var(--border-soft); border-radius:8px; padding:10px;">
+            <div class="form-grid">
+              <div class="field">
+                <label>Nombre de la nueva sede</label>
+                <input type="text" id="inpShiftSedeCustom" placeholder="Ej. TUNJA, CHÍA, CLÍNICA..." />
+              </div>
+              <div class="field">
+                <label>Color del bloque</label>
+                <input type="color" id="inpShiftSedeColor" value="#FBCFE8" style="height:37px; padding:3px 6px; cursor:pointer;" />
+              </div>
+              <div class="field">
+                <label>Tarifa PILA que aplica</label>
+                <select id="inpShiftSedeGroup" onchange="onCustomSedeGroupChange()">
+                  <option value="VS">Tarifa Virrey Solís</option>
+                  <option value="CPO">Tarifa CPO Bogotá</option>
+                  <option value="CUSTOM_RATE">Tarifa propia (COP/h)</option>
+                </select>
+              </div>
+              <div class="field hidden" id="wrapCustomSedeRate">
+                <label>Tarifa propia / hora (COP)</label>
+                <input type="number" id="inpShiftSedeRate" step="1000" min="0" placeholder="Ej. 90000" />
+              </div>
+            </div>
           </div>
           <div class="field">
             <label>Tipo de turno</label>
@@ -976,14 +999,112 @@
     ];
     const DOW_ES = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"];
 
-    const SEDES = {
-      "CPO BOGOTÁ": { bg: "#DEC9F5", border: "#A78BFA", group: "CPO", defaultHours: 12 },
-      "SOACHA":     { bg: "#C9EACF", border: "#4ADE80", group: "VS",  defaultHours: 9 },
-      "SUBA":       { bg: "#F8D6A3", border: "#F59E0B", group: "VS",  defaultHours: 9 },
-      "AMÉRICAS":   { bg: "#BFE4F7", border: "#38BDF8", group: "VS",  defaultHours: 9 }
+    const BASE_SEDES = {
+      "CPO BOGOTÁ": { bg: "#DEC9F5", border: "#A78BFA", group: "CPO", defaultHours: 12, label: "CPO BOGOTÁ" },
+      "SOACHA":     { bg: "#C9EACF", border: "#4ADE80", group: "VS",  defaultHours: 9,  label: "SOACHA (Virrey Solís)" },
+      "SUBA":       { bg: "#F8D6A3", border: "#F59E0B", group: "VS",  defaultHours: 9,  label: "SUBA (Virrey Solís)" },
+      "AMÉRICAS":   { bg: "#BFE4F7", border: "#38BDF8", group: "VS",  defaultHours: 9,  label: "AMÉRICAS (Virrey Solís)" }
     };
 
-    const SEDE_ORDER = ["CPO BOGOTÁ", "SOACHA", "SUBA", "AMÉRICAS"];
+    const BASE_SEDE_ORDER = ["CPO BOGOTÁ", "SOACHA", "SUBA", "AMÉRICAS"];
+
+    const PASTEL_PALETTE = [
+      { bg: "#FBCFE8", border: "#F472B6" },
+      { bg: "#FDE68A", border: "#EAB308" },
+      { bg: "#A7F3D0", border: "#10B981" },
+      { bg: "#C7D2FE", border: "#6366F1" },
+      { bg: "#FECACA", border: "#EF4444" },
+      { bg: "#FED7AA", border: "#F97316" },
+      { bg: "#E2E8F0", border: "#64748B" },
+      { bg: "#CCFBF1", border: "#14B8A6" }
+    ];
+
+    function darkenHex(hex, amount = 45) {
+      const clean = String(hex || "").replace("#", "");
+      if (clean.length !== 6) return "#64748B";
+      const clamp = v => Math.max(0, Math.min(255, v));
+      const r = clamp(parseInt(clean.slice(0, 2), 16) - amount);
+      const g = clamp(parseInt(clean.slice(2, 4), 16) - amount);
+      const b = clamp(parseInt(clean.slice(4, 6), 16) - amount);
+      return "#" + [r, g, b].map(v => v.toString(16).padStart(2, "0")).join("");
+    }
+
+    function getCustomSedesObj() {
+      if (!state.pila || typeof state.pila.customSedes !== "object" || !state.pila.customSedes) {
+        if (state.pila) state.pila.customSedes = {};
+        return {};
+      }
+      return state.pila.customSedes;
+    }
+
+    function getAllSedesMap() {
+      const map = Object.assign({}, BASE_SEDES);
+      const custom = getCustomSedesObj();
+      Object.keys(custom).forEach(name => {
+        if (!name || map[name]) return;
+        const c = custom[name] || {};
+        map[name] = {
+          bg: c.bg || "#FBCFE8",
+          border: c.border || darkenHex(c.bg || "#FBCFE8"),
+          group: c.group || "VS",
+          defaultHours: Number(c.defaultHours || 9),
+          customRate: Number(c.customRate || 0),
+          isCustom: true
+        };
+      });
+      // Incluir también cualquier sede que exista en turnos sincronizados desde Sheets
+      (state.shifts || []).forEach(s => {
+        const name = String(s.sede || "").trim();
+        if (name && !map[name]) {
+          let hash = 0;
+          for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+          const pal = PASTEL_PALETTE[hash % PASTEL_PALETTE.length];
+          map[name] = {
+            bg: pal.bg,
+            border: pal.border,
+            group: "VS",
+            defaultHours: Number(s.hours || 9),
+            customRate: 0,
+            isCustom: true
+          };
+        }
+      });
+      return map;
+    }
+
+    function getAllSedeOrder() {
+      const map = getAllSedesMap();
+      const extras = Object.keys(map).filter(k => !BASE_SEDE_ORDER.includes(k)).sort();
+      return BASE_SEDE_ORDER.concat(extras);
+    }
+
+    function getSedeCfg(name) {
+      const map = getAllSedesMap();
+      return map[name] || BASE_SEDES["CPO BOGOTÁ"];
+    }
+
+    function getNextPastelColor() {
+      const used = Object.values(getAllSedesMap()).map(x => String(x.bg || "").toUpperCase());
+      const free = PASTEL_PALETTE.find(p => !used.includes(p.bg.toUpperCase()));
+      return free ? free.bg : PASTEL_PALETTE[used.length % PASTEL_PALETTE.length].bg;
+    }
+
+    function populateSedeSelect(selectedVal = "CPO BOGOTÁ") {
+      const sel = document.getElementById("inpShiftSede");
+      const order = getAllSedeOrder();
+      const map = getAllSedesMap();
+      let html = order.map(name => {
+        const label = map[name].label || name;
+        return `<option value="${escapeHtml(name)}">${escapeHtml(label)}</option>`;
+      }).join("");
+      html += `<option value="CUSTOM">Otra sede (agregar nueva)...</option>`;
+      sel.innerHTML = html;
+      if (selectedVal && (order.includes(selectedVal) || selectedVal === "CUSTOM")) {
+        sel.value = selectedVal;
+      } else {
+        sel.value = "CPO BOGOTÁ";
+      }
+    }
 
     const SHIFT_TIMES = {
       "D":    { cpo: ["07:00", "19:00"], vs: ["07:00", "16:00"] },
@@ -1008,7 +1129,8 @@
         pensionPct: 16,
         arlPct: 6.96,
         fspPct: 0,
-        redondeoPila: true
+        redondeoPila: true,
+        customSedes: {}
       };
     }
 
@@ -1239,16 +1361,24 @@
       return state.shifts
         .filter(s => Number(s.year) === year && Number(s.month) === month)
         .filter(s => !applyFilter || state.sedeFilter === "ALL" || s.sede === state.sedeFilter)
-        .sort((a, b) => (a.day - b.day) || SEDE_ORDER.indexOf(a.sede) - SEDE_ORDER.indexOf(b.sede));
+        .sort((a, b) => {
+          const order = getAllSedeOrder();
+          return (a.day - b.day) || (order.indexOf(a.sede) - order.indexOf(b.sede));
+        });
     }
 
     function renderFilters() {
       const wrap = document.getElementById("sedeFilters");
+      const order = getAllSedeOrder();
+      if (state.sedeFilter !== "ALL" && !order.includes(state.sedeFilter)) {
+        state.sedeFilter = "ALL";
+      }
       let html = `<button class="chip ${state.sedeFilter === "ALL" ? "active" : ""}" onclick="setSedeFilter('ALL')">Todas las sedes</button>`;
-      SEDE_ORDER.forEach(sede => {
-        const cfg = SEDES[sede];
-        html += `<button class="chip ${state.sedeFilter === sede ? "active" : ""}" onclick="setSedeFilter('${sede}')">
-          <span class="swatch" style="background:${cfg.bg};"></span>${sede}
+      order.forEach(sede => {
+        const cfg = getSedeCfg(sede);
+        const safeJs = sede.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        html += `<button class="chip ${state.sedeFilter === sede ? "active" : ""}" onclick="setSedeFilter('${safeJs}')">
+          <span class="swatch" style="background:${cfg.bg};"></span>${escapeHtml(sede)}
         </button>`;
       });
       wrap.innerHTML = html;
@@ -1261,6 +1391,7 @@
       document.getElementById("sheetSubtitle").textContent = getHeaderSubtitle();
       const _owner = (state.pila.ownerName || "").trim().toUpperCase();
       document.getElementById("topBrandTitle").textContent = _owner ? `TURNOS MÉDICOS — ${_owner}` : "TURNOS MÉDICOS";
+      document.getElementById("sheetSedesLine").textContent = getAllSedeOrder().join(" · ");
 
       const grid = document.getElementById("calendarGrid");
       const firstDayJs = new Date(state.year, state.month - 1, 1).getDay(); // 0=Dom..6=Sáb
@@ -1294,7 +1425,7 @@
         if (state.highlightDoubles && isDouble) classes.push("double-highlight");
 
         const pills = dayShifts.map(s => {
-          const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+          const cfg = getSedeCfg(s.sede);
           return `<div class="shift-pill" style="background:${cfg.bg}; border-color:${cfg.border};"
             onclick="event.stopPropagation(); openEditShift('${s.id}')"
             title="${s.sede} — ${s.type} (${s.hours}h)${s.notes ? ' · ' + s.notes : ''}">
@@ -1327,17 +1458,17 @@
       let rowsHtml = "";
       let totalHours = 0;
 
-      SEDE_ORDER.forEach(sede => {
+      getAllSedeOrder().forEach(sede => {
         const list = allMonthShifts.filter(s => s.sede === sede);
         const hrs = list.reduce((acc, s) => acc + Number(s.hours || 0), 0);
         totalHours += hrs;
         const detail = list.length
           ? list.map(s => `${s.day} (${s.type})`).join(", ")
           : "Sin asignación";
-        const cfg = SEDES[sede];
+        const cfg = getSedeCfg(sede);
         rowsHtml += `<div class="verified-row">
           <div style="display:flex; align-items:center; gap:7px; font-weight:700;">
-            <span class="swatch" style="background:${cfg.bg};"></span>${sede}
+            <span class="swatch" style="background:${cfg.bg};"></span>${escapeHtml(sede)}
           </div>
           <div style="color:var(--text-muted);">${detail}</div>
           <div style="font-weight:700; white-space:nowrap;">${list.length} turnos (${hrs} h)</div>
@@ -1368,7 +1499,7 @@
       }
 
       box.innerHTML = shifts.map(s => {
-        const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+        const cfg = getSedeCfg(s.sede);
         const dt = new Date(s.year, s.month - 1, s.day);
         const dow = DOW_ES[(dt.getDay() + 6) % 7];
         const pad = n => String(n).padStart(2, "0");
@@ -1397,17 +1528,31 @@
       const p = state.pila;
       let cpoH = Number(p.manualCpoH || 0);
       let vsH = Number(p.manualVsH || 0);
+      let otherH = 0;
+      let otherBruto = 0;
 
       if (state.pilaMode === "calendar") {
+        cpoH = 0;
+        vsH = 0;
         const ms = getMonthShifts(state.year, state.month, false);
-        cpoH = ms.filter(s => (SEDES[s.sede]?.group || "CPO") === "CPO").reduce((a, b) => a + Number(b.hours || 0), 0);
-        vsH  = ms.filter(s => (SEDES[s.sede]?.group || "VS") === "VS").reduce((a, b) => a + Number(b.hours || 0), 0);
+        ms.forEach(s => {
+          const cfg = getSedeCfg(s.sede);
+          const hrs = Number(s.hours || 0);
+          if (cfg.group === "CPO") {
+            cpoH += hrs;
+          } else if (cfg.group === "CUSTOM_RATE") {
+            otherH += hrs;
+            otherBruto += hrs * Number(cfg.customRate || 0);
+          } else {
+            vsH += hrs;
+          }
+        });
       }
 
-      const totalH = cpoH + vsH;
+      const totalH = cpoH + vsH + otherH;
       const cpoBruto = cpoH * Number(p.cpoRate || 0);
       const vsBruto = vsH * Number(p.vsRate || 0);
-      const brutoTotal = cpoBruto + vsBruto;
+      const brutoTotal = cpoBruto + vsBruto + otherBruto;
 
       const ibcFactor = Number(p.ibcPct || 0) / 100;
       const saludRate = Number(p.saludPct || 0) / 100;
@@ -1437,7 +1582,7 @@
       const vsFracTurnos = Number(p.vsTurnH || 9) > 0 ? vsHorasAdic / Number(p.vsTurnH || 9) : 0;
 
       return {
-        cpoH, vsH, totalH, cpoBruto, vsBruto, brutoTotal, ibc,
+        cpoH, vsH, otherH, otherBruto, totalH, cpoBruto, vsBruto, brutoTotal, ibc,
         salud, pension, arl, fsp, totalDesc, netoActual, faltante, superavit,
         cpoNetoH, vsNetoH, cpoNetoTurno, vsNetoTurno,
         cpoHorasAdic, vsHorasAdic, cpoFracTurnos, vsFracTurnos,
@@ -1479,7 +1624,8 @@
         pensionPct: Number(document.getElementById("cfgPensionPct").value || 0),
         arlPct: Number(document.getElementById("cfgArlPct").value || 0),
         fspPct: Number(document.getElementById("cfgFspPct").value || 0),
-        redondeoPila: document.getElementById("cfgRedondeo").checked
+        redondeoPila: document.getElementById("cfgRedondeo").checked,
+        customSedes: getCustomSedesObj()
       };
       renderCalendar();
       renderPila();
@@ -1498,17 +1644,20 @@
     }
 
     function resetPilaDefaults() {
+      const keepSedes = getCustomSedesObj();
       state.pila = getDefaultPilaConfig();
+      state.pila.customSedes = keepSedes;
       syncPilaInputsFromState();
-      renderPila();
+      renderAll();
       scheduleAutoSync();
       showToast("Parámetros PILA restaurados");
     }
 
     function renderPila() {
       const r = computePila();
+      const extraTxt = r.otherH > 0 ? ` · Otras sedes: ${r.otherH} h` : "";
       const modeDesc = state.pilaMode === "calendar"
-        ? `Calculado sobre los turnos del calendario de ${MONTHS_ES[state.month - 1]} ${state.year} (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h).`
+        ? `Calculado sobre los turnos del calendario de ${MONTHS_ES[state.month - 1]} ${state.year} (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h${extraTxt}).`
         : `Modo simulación manual (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h).`;
       document.getElementById("pilaSubtitle").textContent = modeDesc;
 
@@ -1529,6 +1678,7 @@
         <tbody>
           <tr><td>CPO Bogotá (${r.cpoH} h)</td><td class="num">${formatCOP(state.pila.cpoRate)}/h</td><td class="num">${formatCOP(r.cpoBruto)}</td></tr>
           <tr><td>Virrey Solís (${r.vsH} h)</td><td class="num">${formatCOP(state.pila.vsRate)}/h</td><td class="num">${formatCOP(r.vsBruto)}</td></tr>
+          ${r.otherH > 0 ? `<tr><td>Otras sedes (${r.otherH} h)</td><td class="num">Tarifa propia</td><td class="num">${formatCOP(r.otherBruto)}</td></tr>` : ""}
           <tr style="font-weight:700;"><td>Devengado Bruto Total</td><td class="num">${r.totalH} h</td><td class="num">${formatCOP(r.brutoTotal)}</td></tr>
           <tr><td>Salud</td><td class="num">${state.pila.saludPct}% IBC</td><td class="num">- ${formatCOP(r.salud)}</td></tr>
           <tr><td>Pensión</td><td class="num">${state.pila.pensionPct}% IBC</td><td class="num">- ${formatCOP(r.pension)}</td></tr>
@@ -1553,6 +1703,42 @@
           <tr><td>Virrey Solís</td><td class="num">${r.vsHorasAdic.toFixed(2)} h</td><td class="num">${r.vsFracTurnos.toFixed(2)}</td><td class="num"><strong>${r.vsTurnosComp}</strong></td></tr>
         </tbody>
       `;
+      renderCustomSedesManager();
+    }
+
+    function renderCustomSedesManager() {
+      const box = document.getElementById("customSedesManager");
+      if (!box) return;
+      const custom = getCustomSedesObj();
+      const names = Object.keys(custom).sort();
+      if (!names.length) {
+        box.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">Aún no has agregado sedes nuevas. Al crear un turno, elige <strong>"Otra sede (agregar nueva)..."</strong> en el campo Sede.</div>`;
+        return;
+      }
+      box.innerHTML = names.map(name => {
+        const c = custom[name] || {};
+        const groupLabel = c.group === "CPO"
+          ? "Tarifa CPO"
+          : (c.group === "CUSTOM_RATE" ? `Tarifa propia (${formatCOP(c.customRate || 0)}/h)` : "Tarifa Virrey Solís");
+        const safeJs = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:1px solid var(--border-soft); border-radius:7px; margin-bottom:6px; background:#F8FAFC; font-size:12px;">
+          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+            <span class="swatch" style="background:${c.bg || "#FBCFE8"};"></span>
+            <strong>${escapeHtml(name)}</strong>
+            <span style="color:var(--text-muted);">· ${groupLabel}</span>
+          </div>
+          <button class="btn btn-danger" style="padding:3px 7px; font-size:11px;" onclick="deleteCustomSede('${safeJs}')" title="Quitar de la lista de sedes">🗑️</button>
+        </div>`;
+      }).join("");
+    }
+
+    function deleteCustomSede(name) {
+      if (!confirm(`¿Quitar "${name}" de tus sedes personalizadas? (Los turnos ya guardados con esa sede no se borran).`)) return;
+      const custom = getCustomSedesObj();
+      delete custom[name];
+      renderAll();
+      scheduleAutoSync();
+      showToast(`Sede "${name}" eliminada de la lista`);
     }
 
     // =========================================================================
@@ -1573,7 +1759,7 @@
       if (dayShifts.length) {
         wrap.classList.remove("hidden");
         listEl.innerHTML = dayShifts.map(s => {
-          const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+          const cfg = getSedeCfg(s.sede);
           return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:8px; background:${cfg.bg}; border:1px solid ${cfg.border}; margin-bottom:6px;">
             <div>
               <strong>${s.sede} — ${s.type}</strong> (${s.hours} h)
@@ -1604,7 +1790,13 @@
       document.getElementById("editShiftId").value = "";
       document.getElementById("shiftFormLabel").textContent = "AGREGAR NUEVO TURNO";
       document.getElementById("inpShiftDate").value = dateStr;
-      document.getElementById("inpShiftSede").value = "CPO BOGOTÁ";
+      populateSedeSelect("CPO BOGOTÁ");
+      document.getElementById("wrapCustomSede").classList.add("hidden");
+      document.getElementById("inpShiftSedeCustom").value = "";
+      document.getElementById("inpShiftSedeColor").value = getNextPastelColor();
+      document.getElementById("inpShiftSedeGroup").value = "VS";
+      document.getElementById("wrapCustomSedeRate").classList.add("hidden");
+      document.getElementById("inpShiftSedeRate").value = "";
       document.getElementById("inpShiftTypeSelect").value = "D";
       document.getElementById("wrapCustomType").classList.add("hidden");
       document.getElementById("inpShiftTypeCustom").value = "";
@@ -1621,7 +1813,13 @@
       document.getElementById("shiftFormLabel").textContent = "MODIFICAR TURNO EXISTENTE";
       document.getElementById("editShiftId").value = s.id;
       document.getElementById("inpShiftDate").value = isoDate(s.year, s.month, s.day);
-      document.getElementById("inpShiftSede").value = s.sede;
+      populateSedeSelect(s.sede);
+      document.getElementById("wrapCustomSede").classList.add("hidden");
+      document.getElementById("inpShiftSedeCustom").value = "";
+      document.getElementById("inpShiftSedeColor").value = getNextPastelColor();
+      document.getElementById("inpShiftSedeGroup").value = "VS";
+      document.getElementById("wrapCustomSedeRate").classList.add("hidden");
+      document.getElementById("inpShiftSedeRate").value = "";
 
       const known = ["D", "N", "NH2", "MO", "MT/O"];
       if (known.includes(s.type)) {
@@ -1639,6 +1837,26 @@
       openModal("modalShift");
     }
 
+    function onSedeSelectChange() {
+      const val = document.getElementById("inpShiftSede").value;
+      const isCustom = val === "CUSTOM";
+      document.getElementById("wrapCustomSede").classList.toggle("hidden", !isCustom);
+      if (isCustom) {
+        document.getElementById("inpShiftSedeColor").value = getNextPastelColor();
+        onCustomSedeGroupChange();
+        setTimeout(() => document.getElementById("inpShiftSedeCustom").focus(), 30);
+      }
+      autoSuggestHours();
+    }
+
+    function onCustomSedeGroupChange() {
+      const grp = document.getElementById("inpShiftSedeGroup").value;
+      document.getElementById("wrapCustomSedeRate").classList.toggle("hidden", grp !== "CUSTOM_RATE");
+      if (document.getElementById("inpShiftSede").value === "CUSTOM") {
+        autoSuggestHours();
+      }
+    }
+
     function onTypeSelectChange() {
       const val = document.getElementById("inpShiftTypeSelect").value;
       document.getElementById("wrapCustomType").classList.toggle("hidden", val !== "CUSTOM");
@@ -1648,7 +1866,13 @@
     function autoSuggestHours() {
       const sede = document.getElementById("inpShiftSede").value;
       const type = document.getElementById("inpShiftTypeSelect").value;
-      let h = SEDES[sede]?.defaultHours || 12;
+      let h = 12;
+      if (sede === "CUSTOM") {
+        const grp = document.getElementById("inpShiftSedeGroup").value;
+        h = grp === "CPO" ? Number(state.pila.cpoTurnH || 12) : Number(state.pila.vsTurnH || 9);
+      } else {
+        h = getSedeCfg(sede).defaultHours || 12;
+      }
       if (type === "MT/O") h = 4;
       if (type === "N" || type === "NH2") h = 12;
       document.getElementById("inpShiftHours").value = h;
@@ -1658,7 +1882,7 @@
       const dateVal = document.getElementById("inpShiftDate").value;
       if (!dateVal) { showToast("Selecciona una fecha válida"); return; }
       const [y, m, d] = dateVal.split("-").map(Number);
-      const sede = document.getElementById("inpShiftSede").value;
+      const sedeSel = document.getElementById("inpShiftSede").value;
       const typeSel = document.getElementById("inpShiftTypeSelect").value;
       const type = typeSel === "CUSTOM"
         ? (document.getElementById("inpShiftTypeCustom").value.trim().toUpperCase() || "D")
@@ -1666,6 +1890,30 @@
       const hours = Number(document.getElementById("inpShiftHours").value || 0);
       const notes = document.getElementById("inpShiftNotes").value.trim();
       const editId = document.getElementById("editShiftId").value;
+
+      let sede = sedeSel;
+      if (sedeSel === "CUSTOM") {
+        const customName = document.getElementById("inpShiftSedeCustom").value.trim().toUpperCase();
+        if (!customName) {
+          showToast("Escribe el nombre de la nueva sede");
+          document.getElementById("inpShiftSedeCustom").focus();
+          return;
+        }
+        sede = customName;
+        if (!BASE_SEDES[sede]) {
+          const bg = document.getElementById("inpShiftSedeColor").value || getNextPastelColor();
+          const group = document.getElementById("inpShiftSedeGroup").value || "VS";
+          const customRate = group === "CUSTOM_RATE" ? Number(document.getElementById("inpShiftSedeRate").value || 0) : 0;
+          const customObj = getCustomSedesObj();
+          customObj[sede] = {
+            bg,
+            border: darkenHex(bg, 45),
+            group,
+            defaultHours: hours > 0 ? hours : 9,
+            customRate
+          };
+        }
+      }
 
       if (editId) {
         const idx = state.shifts.findIndex(x => x.id === editId);
@@ -1676,7 +1924,7 @@
       } else {
         const newId = `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         state.shifts.push({ id: newId, year: y, month: m, day: d, sede, type, hours, notes });
-        showToast("Turno agregado");
+        showToast(sedeSel === "CUSTOM" ? `Sede "${sede}" y turno guardados` : "Turno agregado");
       }
 
       state.year = y;
@@ -1750,13 +1998,15 @@
       ctx.font = "bold 30px Arial";
       ctx.fillText(getHeaderSubtitle(), W / 2, 138);
 
+      const activeSedes = getAllSedeOrder();
       ctx.fillStyle = "#64748B";
       ctx.font = "22px Arial";
-      ctx.fillText("CPO Bogotá · Soacha · Suba · Américas", W / 2, 174);
+      ctx.fillText(activeSedes.join(" · "), W / 2, 174);
 
       const marginX = 75;
       const gridTop = 210;
-      const footerH = includePila ? 460 : 300;
+      const extraSedeRows = Math.max(0, activeSedes.length - 4);
+      const footerH = (includePila ? 460 : 300) + extraSedeRows * 34;
       const gridW = W - marginX * 2;
       const headerH = 54;
       const gridH = H - gridTop - footerH - headerH;
@@ -1812,7 +2062,7 @@
             const list = byDay[dayNum] || [];
             const pillH = Math.min(54, (cellH - 48) / Math.max(1, list.length) - 6);
             list.forEach((s, i) => {
-              const cfg = SEDES[s.sede] || SEDES["CPO BOGOTÁ"];
+              const cfg = getSedeCfg(s.sede);
               const px = x + 10;
               const py = y + 42 + i * (pillH + 7);
               const pw = cellW - 20;
@@ -1845,11 +2095,11 @@
       let totalH = 0;
       const doubleDays = Object.keys(byDay).map(Number).filter(d => byDay[d].length > 1).sort((a, b) => a - b);
 
-      SEDE_ORDER.forEach(sede => {
+      activeSedes.forEach(sede => {
         const list = monthShifts.filter(s => s.sede === sede);
         const hrs = list.reduce((a, b) => a + Number(b.hours || 0), 0);
         totalH += hrs;
-        const cfg = SEDES[sede];
+        const cfg = getSedeCfg(sede);
 
         roundRectPath(ctx, marginX, ry - 18, 24, 22, 4);
         ctx.fillStyle = cfg.bg;
@@ -1993,7 +2243,7 @@
       ];
 
       ms.forEach(s => {
-        const isCpo = (SEDES[s.sede]?.group || "CPO") === "CPO";
+        const isCpo = getSedeCfg(s.sede).group === "CPO";
         const tInfo = SHIFT_TIMES[s.type] || { cpo: ["07:00", "19:00"], vs: ["07:00", "16:00"] };
         const [st, en] = isCpo ? tInfo.cpo : tInfo.vs;
         const [sh, sm] = st.split(":").map(Number);
@@ -2205,3 +2455,4 @@
   </script>
 </body>
 </html>
+Evaluating interface feature parity
