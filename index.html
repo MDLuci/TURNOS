@@ -823,13 +823,14 @@
               <div class="field">
                 <label>Tarifa PILA que aplica</label>
                 <select id="inpShiftSedeGroup" onchange="onCustomSedeGroupChange()">
-                  <option value="VS">Tarifa Virrey Solís</option>
-                  <option value="CPO">Tarifa CPO Bogotá</option>
-                  <option value="CUSTOM_RATE">Tarifa propia (COP/h)</option>
+                  <option value="VS">Tarifa Virrey Solís (por hora)</option>
+                  <option value="CPO">Tarifa CPO Bogotá (por hora)</option>
+                  <option value="CUSTOM_RATE">Tarifa propia — por hora (COP/h)</option>
+                  <option value="CUSTOM_SHIFT">Tarifa propia — por turno (COP/turno)</option>
                 </select>
               </div>
               <div class="field hidden" id="wrapCustomSedeRate">
-                <label>Tarifa propia / hora (COP)</label>
+                <label id="lblCustomSedeRate">Tarifa propia / hora (COP)</label>
                 <input type="number" id="inpShiftSedeRate" step="1000" min="0" placeholder="Ej. 90000" />
               </div>
             </div>
@@ -1534,7 +1535,8 @@
           group: cfg.group || "VS",
           defaultHours: Number(cfg.defaultHours || 9),
           customRate: Number(cfg.customRate || 0),
-          manualHours: Number(cfg.manualHours || 0)
+          manualHours: Number(cfg.manualHours || 0),
+          manualShifts: Number(cfg.manualShifts || 0)
         };
       }
       return custom[name];
@@ -1546,7 +1548,11 @@
       let cpoH = Number(p.manualCpoH || 0);
       let vsH = Number(p.manualVsH || 0);
       const customHoursMap = {};
-      customSedesNames.forEach(n => { customHoursMap[n] = 0; });
+      const customShiftsMap = {};
+      customSedesNames.forEach(n => {
+        customHoursMap[n] = 0;
+        customShiftsMap[n] = 0;
+      });
 
       if (state.pilaMode === "calendar") {
         cpoH = 0;
@@ -1557,8 +1563,9 @@
           const hrs = Number(s.hours || 0);
           if (cfg.group === "CPO") {
             cpoH += hrs;
-          } else if (cfg.group === "CUSTOM_RATE") {
+          } else if (cfg.group === "CUSTOM_RATE" || cfg.group === "CUSTOM_SHIFT") {
             customHoursMap[s.sede] = (customHoursMap[s.sede] || 0) + hrs;
+            customShiftsMap[s.sede] = (customShiftsMap[s.sede] || 0) + 1;
           } else {
             vsH += hrs;
           }
@@ -1566,13 +1573,20 @@
       } else {
         customSedesNames.forEach(name => {
           const cfg = getSedeCfg(name);
-          const mHrs = Number((getCustomSedesObj()[name]?.manualHours) || 0);
-          if (cfg.group === "CUSTOM_RATE") {
+          const saved = getCustomSedesObj()[name] || {};
+          const turnH = Number(cfg.defaultHours || 9);
+          if (cfg.group === "CUSTOM_SHIFT") {
+            const mShifts = Number(saved.manualShifts || 0);
+            customShiftsMap[name] = mShifts;
+            customHoursMap[name] = mShifts * turnH;
+          } else if (cfg.group === "CUSTOM_RATE") {
+            const mHrs = Number(saved.manualHours || 0);
             customHoursMap[name] = mHrs;
+            customShiftsMap[name] = turnH > 0 ? mHrs / turnH : 0;
           } else if (cfg.group === "CPO") {
-            cpoH += mHrs;
+            cpoH += Number(saved.manualHours || 0);
           } else {
-            vsH += mHrs;
+            vsH += Number(saved.manualHours || 0);
           }
         });
       }
@@ -1583,14 +1597,16 @@
 
       customSedesNames.forEach(name => {
         const cfg = getSedeCfg(name);
-        if (cfg.group === "CUSTOM_RATE") {
+        if (cfg.group === "CUSTOM_RATE" || cfg.group === "CUSTOM_SHIFT") {
+          const isPerShift = cfg.group === "CUSTOM_SHIFT";
           const hrs = Number(customHoursMap[name] || 0);
+          const shiftsCount = Number(customShiftsMap[name] || 0);
           const rate = Number(cfg.customRate || 0);
           const turnH = Number(cfg.defaultHours || 9);
-          const bruto = hrs * rate;
+          const bruto = isPerShift ? (shiftsCount * rate) : (hrs * rate);
           otherH += hrs;
           otherBruto += bruto;
-          customOwnRateList.push({ name, hours: hrs, rate, turnH, bruto });
+          customOwnRateList.push({ name, isPerShift, hours: hrs, shiftsCount, rate, turnH, bruto });
         }
       });
 
@@ -1627,11 +1643,19 @@
       const vsFracTurnos = Number(p.vsTurnH || 9) > 0 ? vsHorasAdic / Number(p.vsTurnH || 9) : 0;
 
       customOwnRateList.forEach(item => {
-        item.netoH = item.rate * (1 - factorDescEfectivo);
-        item.netoTurno = item.netoH * (item.turnH || 9);
-        item.horasAdic = item.netoH > 0 ? faltante / item.netoH : 0;
-        item.fracTurnos = (item.turnH || 9) > 0 ? item.horasAdic / (item.turnH || 9) : 0;
-        item.turnosComp = Math.ceil(item.fracTurnos);
+        if (item.isPerShift) {
+          item.netoTurno = item.rate * (1 - factorDescEfectivo);
+          item.netoH = item.turnH > 0 ? item.netoTurno / item.turnH : 0;
+          item.fracTurnos = item.netoTurno > 0 ? faltante / item.netoTurno : 0;
+          item.turnosComp = Math.ceil(item.fracTurnos);
+          item.horasAdic = item.fracTurnos * item.turnH;
+        } else {
+          item.netoH = item.rate * (1 - factorDescEfectivo);
+          item.netoTurno = item.netoH * (item.turnH || 9);
+          item.horasAdic = item.netoH > 0 ? faltante / item.netoH : 0;
+          item.fracTurnos = (item.turnH || 9) > 0 ? item.horasAdic / (item.turnH || 9) : 0;
+          item.turnosComp = Math.ceil(item.fracTurnos);
+        }
       });
 
       return {
@@ -1709,7 +1733,11 @@
     function renderPila(refreshSedeCards = true) {
       const r = computePila();
       const extraTxt = r.customOwnRateList.length
-        ? r.customOwnRateList.map(x => ` · ${x.name}: ${x.hours} h`).join("")
+        ? r.customOwnRateList.map(x =>
+            x.isPerShift
+              ? ` · ${x.name}: ${x.shiftsCount} turno${x.shiftsCount === 1 ? "" : "s"} (${x.hours} h)`
+              : ` · ${x.name}: ${x.hours} h`
+          ).join("")
         : "";
       const modeDesc = state.pilaMode === "calendar"
         ? `Calculado sobre los turnos del calendario de ${MONTHS_ES[state.month - 1]} ${state.year} (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h${extraTxt}).`
@@ -1728,9 +1756,13 @@
         </div>
       `;
 
-      const customDedRows = r.customOwnRateList.map(item =>
-        `<tr><td>${escapeHtml(item.name)} (${item.hours} h)</td><td class="num">${formatCOP(item.rate)}/h</td><td class="num">${formatCOP(item.bruto)}</td></tr>`
-      ).join("");
+      const customDedRows = r.customOwnRateList.map(item => {
+        if (item.isPerShift) {
+          const tLbl = `${item.shiftsCount} turno${item.shiftsCount === 1 ? "" : "s"} · ${item.hours} h`;
+          return `<tr><td>${escapeHtml(item.name)} (${tLbl})</td><td class="num">${formatCOP(item.rate)}/turno</td><td class="num">${formatCOP(item.bruto)}</td></tr>`;
+        }
+        return `<tr><td>${escapeHtml(item.name)} (${item.hours} h)</td><td class="num">${formatCOP(item.rate)}/h</td><td class="num">${formatCOP(item.bruto)}</td></tr>`;
+      }).join("");
 
       document.getElementById("pilaDeductionsTable").innerHTML = `
         <thead><tr><th>Concepto</th><th class="num">Tarifa / Base</th><th class="num">Valor (COP)</th></tr></thead>
@@ -1747,9 +1779,10 @@
         </tbody>
       `;
 
-      const customRealRows = r.customOwnRateList.map(item =>
-        `<tr><td>${escapeHtml(item.name)} (${item.turnH} h)</td><td class="num">${formatCOPExact(item.netoH)}</td><td class="num">${formatCOPExact(item.netoTurno)}</td></tr>`
-      ).join("");
+      const customRealRows = r.customOwnRateList.map(item => {
+        const tag = item.isPerShift ? `por turno · ${item.turnH} h` : `${item.turnH} h`;
+        return `<tr><td>${escapeHtml(item.name)} (${tag})</td><td class="num">${formatCOPExact(item.netoH)}</td><td class="num">${formatCOPExact(item.netoTurno)}</td></tr>`;
+      }).join("");
 
       document.getElementById("pilaRealValueTable").innerHTML = `
         <thead><tr><th>Fuente</th><th class="num">Neto Real / Hora</th><th class="num">Neto Real / Turno</th></tr></thead>
@@ -1782,11 +1815,13 @@
       const entry = ensureCustomSedeEntry(name);
       if (field === "customRate") {
         entry.customRate = Number(value || 0);
-        entry.group = "CUSTOM_RATE";
+        if (entry.group !== "CUSTOM_SHIFT") entry.group = "CUSTOM_RATE";
       } else if (field === "defaultHours") {
         entry.defaultHours = Number(value || 0);
       } else if (field === "manualHours") {
         entry.manualHours = Number(value || 0);
+      } else if (field === "manualShifts") {
+        entry.manualShifts = Number(value || 0);
       } else if (field === "group") {
         entry.group = value || "VS";
         rerenderCards = true;
@@ -1814,12 +1849,20 @@
         const c = getSedeCfg(name);
         const saved = getCustomSedesObj()[name] || {};
         const group = c.group || "VS";
-        const isOwnRate = group === "CUSTOM_RATE";
+        const isPerShift = group === "CUSTOM_SHIFT";
+        const isOwnRate = group === "CUSTOM_RATE" || isPerShift;
         const shownRate = isOwnRate
           ? Number(c.customRate || 0)
           : (group === "CPO" ? Number(state.pila.cpoRate || 0) : Number(state.pila.vsRate || 0));
+        const rateLabel = isPerShift
+          ? `Tarifa/turno ${escapeHtml(name)} (COP)`
+          : `Tarifa/hora ${escapeHtml(name)} (COP)`;
         const turnH = Number(c.defaultHours || 9);
-        const manualH = Number(saved.manualHours || 0);
+        const manualVal = isPerShift ? Number(saved.manualShifts || 0) : Number(saved.manualHours || 0);
+        const manualField = isPerShift ? "manualShifts" : "manualHours";
+        const manualLabel = isPerShift
+          ? `Turnos mes — ${escapeHtml(name)}`
+          : `Horas mes — ${escapeHtml(name)}`;
         const safeJs = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
         return `<div style="padding:10px; border:1px solid var(--border-soft); border-radius:9px; margin-bottom:10px; background:#F8FAFC;">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
@@ -1833,7 +1876,7 @@
           </div>
           <div class="form-grid">
             <div class="field">
-              <label>Tarifa/hora ${escapeHtml(name)} (COP)</label>
+              <label>${rateLabel}</label>
               <input type="number" step="1000" min="0" value="${shownRate}" ${isOwnRate ? "" : "disabled"}
                 style="${isOwnRate ? "" : "opacity:0.55;"}"
                 oninput="onCustomSedeFieldChange('${safeJs}', 'customRate', this.value, false)" />
@@ -1846,15 +1889,16 @@
             <div class="field">
               <label>Tipo de tarifa PILA</label>
               <select onchange="onCustomSedeFieldChange('${safeJs}', 'group', this.value, true)">
-                <option value="CUSTOM_RATE" ${group === "CUSTOM_RATE" ? "selected" : ""}>Tarifa propia (COP/h)</option>
+                <option value="CUSTOM_RATE" ${group === "CUSTOM_RATE" ? "selected" : ""}>Tarifa propia — por hora (COP/h)</option>
+                <option value="CUSTOM_SHIFT" ${group === "CUSTOM_SHIFT" ? "selected" : ""}>Tarifa propia — por turno (COP/turno)</option>
                 <option value="CPO" ${group === "CPO" ? "selected" : ""}>Usa tarifa CPO Bogotá</option>
                 <option value="VS" ${group === "VS" ? "selected" : ""}>Usa tarifa Virrey Solís</option>
               </select>
             </div>
             <div class="field" style="opacity:${isManual ? "1" : "0.5"};">
-              <label>Horas mes — ${escapeHtml(name)}</label>
-              <input type="number" step="1" min="0" value="${manualH}" ${isManual ? "" : "disabled"}
-                oninput="onCustomSedeFieldChange('${safeJs}', 'manualHours', this.value, false)" />
+              <label>${manualLabel}</label>
+              <input type="number" step="1" min="0" value="${manualVal}" ${isManual ? "" : "disabled"}
+                oninput="onCustomSedeFieldChange('${safeJs}', '${manualField}', this.value, false)" />
             </div>
           </div>
         </div>`;
@@ -1980,7 +2024,19 @@
 
     function onCustomSedeGroupChange() {
       const grp = document.getElementById("inpShiftSedeGroup").value;
-      document.getElementById("wrapCustomSedeRate").classList.toggle("hidden", grp !== "CUSTOM_RATE");
+      const isOwn = grp === "CUSTOM_RATE" || grp === "CUSTOM_SHIFT";
+      document.getElementById("wrapCustomSedeRate").classList.toggle("hidden", !isOwn);
+      const lbl = document.getElementById("lblCustomSedeRate");
+      const inp = document.getElementById("inpShiftSedeRate");
+      if (lbl && inp) {
+        if (grp === "CUSTOM_SHIFT") {
+          lbl.textContent = "Tarifa propia / turno (COP)";
+          inp.placeholder = "Ej. 1240000";
+        } else {
+          lbl.textContent = "Tarifa propia / hora (COP)";
+          inp.placeholder = "Ej. 90000";
+        }
+      }
       if (document.getElementById("inpShiftSede").value === "CUSTOM") {
         autoSuggestHours();
       }
@@ -2032,14 +2088,17 @@
         if (!BASE_SEDES[sede]) {
           const bg = document.getElementById("inpShiftSedeColor").value || getNextPastelColor();
           const group = document.getElementById("inpShiftSedeGroup").value || "VS";
-          const customRate = group === "CUSTOM_RATE" ? Number(document.getElementById("inpShiftSedeRate").value || 0) : 0;
+          const isOwn = group === "CUSTOM_RATE" || group === "CUSTOM_SHIFT";
+          const customRate = isOwn ? Number(document.getElementById("inpShiftSedeRate").value || 0) : 0;
           const customObj = getCustomSedesObj();
           customObj[sede] = {
             bg,
             border: darkenHex(bg, 45),
             group,
             defaultHours: hours > 0 ? hours : 9,
-            customRate
+            customRate,
+            manualHours: 0,
+            manualShifts: 0
           };
         }
       }
