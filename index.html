@@ -1524,12 +1524,29 @@
       return active ? Math.ceil(val / 100) * 100 : Math.round(val);
     }
 
+    function ensureCustomSedeEntry(name) {
+      const custom = getCustomSedesObj();
+      if (!custom[name]) {
+        const cfg = getSedeCfg(name);
+        custom[name] = {
+          bg: cfg.bg || getNextPastelColor(),
+          border: cfg.border || darkenHex(cfg.bg || "#FBCFE8", 45),
+          group: cfg.group || "VS",
+          defaultHours: Number(cfg.defaultHours || 9),
+          customRate: Number(cfg.customRate || 0),
+          manualHours: Number(cfg.manualHours || 0)
+        };
+      }
+      return custom[name];
+    }
+
     function computePila() {
       const p = state.pila;
+      const customSedesNames = getAllSedeOrder().filter(k => !BASE_SEDE_ORDER.includes(k));
       let cpoH = Number(p.manualCpoH || 0);
       let vsH = Number(p.manualVsH || 0);
-      let otherH = 0;
-      let otherBruto = 0;
+      const customHoursMap = {};
+      customSedesNames.forEach(n => { customHoursMap[n] = 0; });
 
       if (state.pilaMode === "calendar") {
         cpoH = 0;
@@ -1541,13 +1558,41 @@
           if (cfg.group === "CPO") {
             cpoH += hrs;
           } else if (cfg.group === "CUSTOM_RATE") {
-            otherH += hrs;
-            otherBruto += hrs * Number(cfg.customRate || 0);
+            customHoursMap[s.sede] = (customHoursMap[s.sede] || 0) + hrs;
           } else {
             vsH += hrs;
           }
         });
+      } else {
+        customSedesNames.forEach(name => {
+          const cfg = getSedeCfg(name);
+          const mHrs = Number((getCustomSedesObj()[name]?.manualHours) || 0);
+          if (cfg.group === "CUSTOM_RATE") {
+            customHoursMap[name] = mHrs;
+          } else if (cfg.group === "CPO") {
+            cpoH += mHrs;
+          } else {
+            vsH += mHrs;
+          }
+        });
       }
+
+      const customOwnRateList = [];
+      let otherH = 0;
+      let otherBruto = 0;
+
+      customSedesNames.forEach(name => {
+        const cfg = getSedeCfg(name);
+        if (cfg.group === "CUSTOM_RATE") {
+          const hrs = Number(customHoursMap[name] || 0);
+          const rate = Number(cfg.customRate || 0);
+          const turnH = Number(cfg.defaultHours || 9);
+          const bruto = hrs * rate;
+          otherH += hrs;
+          otherBruto += bruto;
+          customOwnRateList.push({ name, hours: hrs, rate, turnH, bruto });
+        }
+      });
 
       const totalH = cpoH + vsH + otherH;
       const cpoBruto = cpoH * Number(p.cpoRate || 0);
@@ -1581,8 +1626,16 @@
       const cpoFracTurnos = Number(p.cpoTurnH || 12) > 0 ? cpoHorasAdic / Number(p.cpoTurnH || 12) : 0;
       const vsFracTurnos = Number(p.vsTurnH || 9) > 0 ? vsHorasAdic / Number(p.vsTurnH || 9) : 0;
 
+      customOwnRateList.forEach(item => {
+        item.netoH = item.rate * (1 - factorDescEfectivo);
+        item.netoTurno = item.netoH * (item.turnH || 9);
+        item.horasAdic = item.netoH > 0 ? faltante / item.netoH : 0;
+        item.fracTurnos = (item.turnH || 9) > 0 ? item.horasAdic / (item.turnH || 9) : 0;
+        item.turnosComp = Math.ceil(item.fracTurnos);
+      });
+
       return {
-        cpoH, vsH, otherH, otherBruto, totalH, cpoBruto, vsBruto, brutoTotal, ibc,
+        cpoH, vsH, otherH, otherBruto, customOwnRateList, totalH, cpoBruto, vsBruto, brutoTotal, ibc,
         salud, pension, arl, fsp, totalDesc, netoActual, faltante, superavit,
         cpoNetoH, vsNetoH, cpoNetoTurno, vsNetoTurno,
         cpoHorasAdic, vsHorasAdic, cpoFracTurnos, vsFracTurnos,
@@ -1628,7 +1681,7 @@
         customSedes: getCustomSedesObj()
       };
       renderCalendar();
-      renderPila();
+      renderPila(true);
       scheduleAutoSync();
     }
 
@@ -1640,7 +1693,7 @@
       document.getElementById("wrapManualVsH").style.opacity = mode === "manual" ? "1" : "0.5";
       document.getElementById("cfgManualCpoH").disabled = mode !== "manual";
       document.getElementById("cfgManualVsH").disabled = mode !== "manual";
-      renderPila();
+      renderPila(true);
     }
 
     function resetPilaDefaults() {
@@ -1653,12 +1706,14 @@
       showToast("Parámetros PILA restaurados");
     }
 
-    function renderPila() {
+    function renderPila(refreshSedeCards = true) {
       const r = computePila();
-      const extraTxt = r.otherH > 0 ? ` · Otras sedes: ${r.otherH} h` : "";
+      const extraTxt = r.customOwnRateList.length
+        ? r.customOwnRateList.map(x => ` · ${x.name}: ${x.hours} h`).join("")
+        : "";
       const modeDesc = state.pilaMode === "calendar"
         ? `Calculado sobre los turnos del calendario de ${MONTHS_ES[state.month - 1]} ${state.year} (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h${extraTxt}).`
-        : `Modo simulación manual (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h).`;
+        : `Modo simulación manual (CPO: ${r.cpoH} h · Virrey Solís: ${r.vsH} h${extraTxt}).`;
       document.getElementById("pilaSubtitle").textContent = modeDesc;
 
       document.getElementById("pilaKpis").innerHTML = `
@@ -1673,12 +1728,16 @@
         </div>
       `;
 
+      const customDedRows = r.customOwnRateList.map(item =>
+        `<tr><td>${escapeHtml(item.name)} (${item.hours} h)</td><td class="num">${formatCOP(item.rate)}/h</td><td class="num">${formatCOP(item.bruto)}</td></tr>`
+      ).join("");
+
       document.getElementById("pilaDeductionsTable").innerHTML = `
         <thead><tr><th>Concepto</th><th class="num">Tarifa / Base</th><th class="num">Valor (COP)</th></tr></thead>
         <tbody>
           <tr><td>CPO Bogotá (${r.cpoH} h)</td><td class="num">${formatCOP(state.pila.cpoRate)}/h</td><td class="num">${formatCOP(r.cpoBruto)}</td></tr>
           <tr><td>Virrey Solís (${r.vsH} h)</td><td class="num">${formatCOP(state.pila.vsRate)}/h</td><td class="num">${formatCOP(r.vsBruto)}</td></tr>
-          ${r.otherH > 0 ? `<tr><td>Otras sedes (${r.otherH} h)</td><td class="num">Tarifa propia</td><td class="num">${formatCOP(r.otherBruto)}</td></tr>` : ""}
+          ${customDedRows}
           <tr style="font-weight:700;"><td>Devengado Bruto Total</td><td class="num">${r.totalH} h</td><td class="num">${formatCOP(r.brutoTotal)}</td></tr>
           <tr><td>Salud</td><td class="num">${state.pila.saludPct}% IBC</td><td class="num">- ${formatCOP(r.salud)}</td></tr>
           <tr><td>Pensión</td><td class="num">${state.pila.pensionPct}% IBC</td><td class="num">- ${formatCOP(r.pension)}</td></tr>
@@ -1688,46 +1747,116 @@
         </tbody>
       `;
 
+      const customRealRows = r.customOwnRateList.map(item =>
+        `<tr><td>${escapeHtml(item.name)} (${item.turnH} h)</td><td class="num">${formatCOPExact(item.netoH)}</td><td class="num">${formatCOPExact(item.netoTurno)}</td></tr>`
+      ).join("");
+
       document.getElementById("pilaRealValueTable").innerHTML = `
         <thead><tr><th>Fuente</th><th class="num">Neto Real / Hora</th><th class="num">Neto Real / Turno</th></tr></thead>
         <tbody>
           <tr><td>CPO (${state.pila.cpoTurnH} h)</td><td class="num">${formatCOPExact(r.cpoNetoH)}</td><td class="num">${formatCOPExact(r.cpoNetoTurno)}</td></tr>
           <tr><td>Virrey Solís (${state.pila.vsTurnH} h)</td><td class="num">${formatCOPExact(r.vsNetoH)}</td><td class="num">${formatCOPExact(r.vsNetoTurno)}</td></tr>
+          ${customRealRows}
         </tbody>
       `;
+
+      const customSimRows = r.customOwnRateList.map(item =>
+        `<tr><td>${escapeHtml(item.name)}</td><td class="num">${item.horasAdic.toFixed(2)} h</td><td class="num">${item.fracTurnos.toFixed(2)}</td><td class="num"><strong>${item.turnosComp}</strong></td></tr>`
+      ).join("");
 
       document.getElementById("pilaSimTable").innerHTML = `
         <thead><tr><th>Fuente</th><th class="num">Horas Adic.</th><th class="num">Fracción Turnos</th><th class="num">Turnos Completos</th></tr></thead>
         <tbody>
           <tr><td>CPO Bogotá</td><td class="num">${r.cpoHorasAdic.toFixed(2)} h</td><td class="num">${r.cpoFracTurnos.toFixed(2)}</td><td class="num"><strong>${r.cpoTurnosComp}</strong></td></tr>
           <tr><td>Virrey Solís</td><td class="num">${r.vsHorasAdic.toFixed(2)} h</td><td class="num">${r.vsFracTurnos.toFixed(2)}</td><td class="num"><strong>${r.vsTurnosComp}</strong></td></tr>
+          ${customSimRows}
         </tbody>
       `;
-      renderCustomSedesManager();
+
+      if (refreshSedeCards) {
+        renderCustomSedesManager();
+      }
+    }
+
+    function onCustomSedeFieldChange(name, field, value, rerenderCards = false) {
+      const entry = ensureCustomSedeEntry(name);
+      if (field === "customRate") {
+        entry.customRate = Number(value || 0);
+        entry.group = "CUSTOM_RATE";
+      } else if (field === "defaultHours") {
+        entry.defaultHours = Number(value || 0);
+      } else if (field === "manualHours") {
+        entry.manualHours = Number(value || 0);
+      } else if (field === "group") {
+        entry.group = value || "VS";
+        rerenderCards = true;
+      } else if (field === "bg") {
+        entry.bg = value || "#FBCFE8";
+        entry.border = darkenHex(entry.bg, 45);
+        renderFilters();
+        renderCalendar();
+        renderListView();
+      }
+      renderPila(rerenderCards);
+      scheduleAutoSync();
     }
 
     function renderCustomSedesManager() {
       const box = document.getElementById("customSedesManager");
       if (!box) return;
-      const custom = getCustomSedesObj();
-      const names = Object.keys(custom).sort();
+      const names = getAllSedeOrder().filter(k => !BASE_SEDE_ORDER.includes(k));
       if (!names.length) {
         box.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">Aún no has agregado sedes nuevas. Al crear un turno, elige <strong>"Otra sede (agregar nueva)..."</strong> en el campo Sede.</div>`;
         return;
       }
+      const isManual = state.pilaMode === "manual";
       box.innerHTML = names.map(name => {
-        const c = custom[name] || {};
-        const groupLabel = c.group === "CPO"
-          ? "Tarifa CPO"
-          : (c.group === "CUSTOM_RATE" ? `Tarifa propia (${formatCOP(c.customRate || 0)}/h)` : "Tarifa Virrey Solís");
+        const c = getSedeCfg(name);
+        const saved = getCustomSedesObj()[name] || {};
+        const group = c.group || "VS";
+        const isOwnRate = group === "CUSTOM_RATE";
+        const shownRate = isOwnRate
+          ? Number(c.customRate || 0)
+          : (group === "CPO" ? Number(state.pila.cpoRate || 0) : Number(state.pila.vsRate || 0));
+        const turnH = Number(c.defaultHours || 9);
+        const manualH = Number(saved.manualHours || 0);
         const safeJs = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-        return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:1px solid var(--border-soft); border-radius:7px; margin-bottom:6px; background:#F8FAFC; font-size:12px;">
-          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-            <span class="swatch" style="background:${c.bg || "#FBCFE8"};"></span>
-            <strong>${escapeHtml(name)}</strong>
-            <span style="color:var(--text-muted);">· ${groupLabel}</span>
+        return `<div style="padding:10px; border:1px solid var(--border-soft); border-radius:9px; margin-bottom:10px; background:#F8FAFC;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <input type="color" value="${c.bg || "#FBCFE8"}" title="Cambiar color de sede"
+                style="width:26px; height:26px; padding:1px; border:1px solid var(--border-soft); border-radius:6px; cursor:pointer; background:#FFF;"
+                oninput="onCustomSedeFieldChange('${safeJs}', 'bg', this.value, false)" />
+              <strong style="font-size:13px; color:var(--header-dark);">${escapeHtml(name)}</strong>
+            </div>
+            <button class="btn btn-danger" style="padding:4px 8px; font-size:11px;" onclick="deleteCustomSede('${safeJs}')" title="Quitar de la lista de sedes">🗑️</button>
           </div>
-          <button class="btn btn-danger" style="padding:3px 7px; font-size:11px;" onclick="deleteCustomSede('${safeJs}')" title="Quitar de la lista de sedes">🗑️</button>
+          <div class="form-grid">
+            <div class="field">
+              <label>Tarifa/hora ${escapeHtml(name)} (COP)</label>
+              <input type="number" step="1000" min="0" value="${shownRate}" ${isOwnRate ? "" : "disabled"}
+                style="${isOwnRate ? "" : "opacity:0.55;"}"
+                oninput="onCustomSedeFieldChange('${safeJs}', 'customRate', this.value, false)" />
+            </div>
+            <div class="field">
+              <label>Horas por turno ${escapeHtml(name)}</label>
+              <input type="number" step="0.5" min="0" value="${turnH}"
+                oninput="onCustomSedeFieldChange('${safeJs}', 'defaultHours', this.value, false)" />
+            </div>
+            <div class="field">
+              <label>Tipo de tarifa PILA</label>
+              <select onchange="onCustomSedeFieldChange('${safeJs}', 'group', this.value, true)">
+                <option value="CUSTOM_RATE" ${group === "CUSTOM_RATE" ? "selected" : ""}>Tarifa propia (COP/h)</option>
+                <option value="CPO" ${group === "CPO" ? "selected" : ""}>Usa tarifa CPO Bogotá</option>
+                <option value="VS" ${group === "VS" ? "selected" : ""}>Usa tarifa Virrey Solís</option>
+              </select>
+            </div>
+            <div class="field" style="opacity:${isManual ? "1" : "0.5"};">
+              <label>Horas mes — ${escapeHtml(name)}</label>
+              <input type="number" step="1" min="0" value="${manualH}" ${isManual ? "" : "disabled"}
+                oninput="onCustomSedeFieldChange('${safeJs}', 'manualHours', this.value, false)" />
+            </div>
+          </div>
         </div>`;
       }).join("");
     }
@@ -2455,4 +2584,3 @@
   </script>
 </body>
 </html>
-Evaluating interface feature parity
