@@ -271,6 +271,7 @@
     }
 
     .shift-pill {
+      position: relative;
       border-radius: 6px;
       padding: 4px;
       text-align: center;
@@ -280,6 +281,9 @@
       transition: transform 0.08s ease, box-shadow 0.12s ease;
     }
     .shift-pill:hover { transform: translateY(-1px); box-shadow: 0 2px 5px rgba(15, 23, 42, 0.15); }
+    .shift-pill.swap-x { border-left: 4px solid #0F172A; }
+    .shift-pill.swap-o { border-style: dashed; border-width: 1.5px; opacity: 0.72; }
+    .shift-pill.swap-o .s-type { text-decoration: line-through; }
     .shift-pill .s-name {
       display: block;
       font-size: 10px;
@@ -290,6 +294,66 @@
       white-space: nowrap;
     }
     .shift-pill .s-type { display: block; font-size: 10.5px; font-weight: 700; color: var(--text); }
+
+    .swap-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+      pointer-events: none;
+    }
+    .swap-badge-x { background: #0F172A; color: #FFFFFF; border: 1.5px solid #FFFFFF; }
+    .swap-badge-o { background: #FFFFFF; color: #334155; border: 2px solid #334155; font-size: 11px; }
+
+    .swap-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .swap-tag-x { background: #0F172A; color: #FFFFFF; }
+    .swap-tag-o { background: #FFFFFF; color: #334155; border: 1.5px dashed #475569; }
+    .swap-o-txt { opacity: 0.68; text-decoration: line-through; }
+
+    .swap-picker {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .swap-opt {
+      border: 1.5px solid var(--border-soft);
+      background: #FFFFFF;
+      color: var(--header-mid);
+      border-radius: 8px;
+      padding: 8px 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .swap-opt:hover { background: #F1F5F9; }
+    .swap-opt.active-none { background: #E2E8F0; border-color: #64748B; color: #0F172A; }
+    .swap-opt.active-x { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
+    .swap-opt.active-o { background: #F1F5F9; border-color: #334155; border-style: dashed; color: #0F172A; }
+    .swap-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .verified-legend { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
 
     /* SUMMARY */
     .verified-box {
@@ -482,6 +546,8 @@
       .shift-pill { padding: 3px 2px; }
       .shift-pill .s-name { font-size: 8.5px; }
       .shift-pill .s-type { font-size: 9px; }
+      .swap-badge { width: 14px; height: 14px; font-size: 8.5px; top: -4px; right: -4px; }
+      .swap-picker { grid-template-columns: 1fr; }
       .verified-row { grid-template-columns: 1fr; gap: 2px; }
       .cal-sheet-header h2 { font-size: 19px; }
       .form-grid { grid-template-columns: 1fr; }
@@ -751,8 +817,18 @@
             <input type="number" id="inpShiftHours" step="0.5" min="0" />
           </div>
           <div class="field full">
+            <label>Marcador de cambio de turno</label>
+            <input type="hidden" id="inpShiftSwap" value="" />
+            <div class="swap-picker">
+              <button type="button" id="btnSwapNone" class="swap-opt active-none" onclick="setShiftSwapMarker('')">Normal</button>
+              <button type="button" id="btnSwapX" class="swap-opt" onclick="setShiftSwapMarker('X')">✕ Cambio (Lo hago)</button>
+              <button type="button" id="btnSwapO" class="swap-opt" onclick="setShiftSwapMarker('O')">○ Cambio (No lo hago)</button>
+            </div>
+            <div id="swapHintText" class="swap-hint">Turno habitual: suma en horas, PILA y calendario .ICS.</div>
+          </div>
+          <div class="field full">
             <label>Notas / Cambios con colegas (opcional)</label>
-            <input type="text" id="inpShiftNotes" placeholder="Ej. Cambio de turno, turno adicional..." />
+            <input type="text" id="inpShiftNotes" placeholder="Ej. Cambio con colega, turno adicional..." />
           </div>
         </div>
       </div>
@@ -985,8 +1061,14 @@
         arlPct: 6.96,
         fspPct: 0,
         redondeoPila: true,
-        customSedes: {}
+        customSedes: {},
+        shiftMarkers: {}
       };
+    }
+
+    function normalizeSwapMarker(val) {
+      const v = String(val || "").trim().toUpperCase();
+      return (v === "X" || v === "O") ? v : "";
     }
 
     function normalizePilaConfig(raw) {
@@ -994,23 +1076,61 @@
       if (!merged.customSedes || typeof merged.customSedes !== "object" || Array.isArray(merged.customSedes)) {
         merged.customSedes = {};
       }
+      if (!merged.shiftMarkers || typeof merged.shiftMarkers !== "object" || Array.isArray(merged.shiftMarkers)) {
+        merged.shiftMarkers = {};
+      } else {
+        const cleanMarkers = {};
+        Object.keys(merged.shiftMarkers).forEach(id => {
+          const m = normalizeSwapMarker(merged.shiftMarkers[id]);
+          if (m) cleanMarkers[id] = m;
+        });
+        merged.shiftMarkers = cleanMarkers;
+      }
       return merged;
     }
 
-    function normalizeShifts(list) {
+    function normalizeShifts(list, markerMap = null) {
       if (!Array.isArray(list)) return [];
       return list
         .filter(s => s && Number.isFinite(Number(s.year)) && Number.isFinite(Number(s.month)) && Number.isFinite(Number(s.day)))
-        .map((s, idx) => ({
-          id: String(s.id || `sh-imp-${Date.now()}-${idx}`),
-          year: Number(s.year),
-          month: Number(s.month),
-          day: Number(s.day),
-          sede: String(s.sede || "CPO BOGOTÁ").trim() || "CPO BOGOTÁ",
-          type: String(s.type || "D").trim() || "D",
-          hours: Math.max(0, Number(s.hours) || 0),
-          notes: String(s.notes || "")
-        }));
+        .map((s, idx) => {
+          const id = String(s.id || `sh-imp-${Date.now()}-${idx}`);
+          const swapMarker = normalizeSwapMarker(s.swapMarker || (markerMap && markerMap[id]));
+          return {
+            id,
+            year: Number(s.year),
+            month: Number(s.month),
+            day: Number(s.day),
+            sede: String(s.sede || "CPO BOGOTÁ").trim() || "CPO BOGOTÁ",
+            type: String(s.type || "D").trim() || "D",
+            hours: Math.max(0, Number(s.hours) || 0),
+            notes: String(s.notes || ""),
+            swapMarker
+          };
+        });
+    }
+
+    function syncShiftMarkersToConfig() {
+      const markers = {};
+      state.shifts.forEach(s => {
+        const m = normalizeSwapMarker(s.swapMarker);
+        s.swapMarker = m;
+        if (m) markers[s.id] = m;
+      });
+      state.pila.shiftMarkers = markers;
+    }
+
+    function hydrateShiftMarkersFromConfig() {
+      const markers = (state.pila && state.pila.shiftMarkers) ? state.pila.shiftMarkers : {};
+      state.shifts.forEach(s => {
+        s.swapMarker = normalizeSwapMarker(s.swapMarker || markers[s.id]);
+      });
+    }
+
+    function swapMarkerTagHtml(marker) {
+      if (marker === "X") return `<span class="swap-tag swap-tag-x">✕ Lo hago</span>`;
+      if (marker === "O") return `<span class="swap-tag swap-tag-o">○ No lo hago</span>`;
+      return "";
     }
 
     // =========================================================================
@@ -1102,16 +1222,16 @@
 
     function loadLocalState() {
       try {
-        const s = localStorage.getItem(STORAGE_KEYS.SHIFTS);
-        state.shifts = s ? normalizeShifts(JSON.parse(s)) : [];
-      } catch {
-        state.shifts = [];
-      }
-      try {
         const p = localStorage.getItem(STORAGE_KEYS.PILA);
         state.pila = p ? normalizePilaConfig(JSON.parse(p)) : getDefaultPilaConfig();
       } catch {
         state.pila = getDefaultPilaConfig();
+      }
+      try {
+        const s = localStorage.getItem(STORAGE_KEYS.SHIFTS);
+        state.shifts = s ? normalizeShifts(JSON.parse(s), state.pila.shiftMarkers) : [];
+      } catch {
+        state.shifts = [];
       }
       try {
         const c = localStorage.getItem(STORAGE_KEYS.SHEETS);
@@ -1120,6 +1240,7 @@
     }
 
     function saveLocalState(markPending = false) {
+      syncShiftMarkersToConfig();
       localStorage.setItem(STORAGE_KEYS.SHIFTS, JSON.stringify(state.shifts));
       localStorage.setItem(STORAGE_KEYS.PILA, JSON.stringify(state.pila));
       if (markPending && state.sheets.url) state.sheets.pendingSync = true;
@@ -1306,12 +1427,12 @@
           method: "POST",
           redirect: "follow",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({
+          body: JSON.stringify((syncShiftMarkersToConfig(), {
             action: "sync_all",
             token: state.sheets.token || "",
             shifts: state.shifts,
             config: state.pila
-          })
+          }))
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Respuesta inválida del script");
@@ -1363,13 +1484,14 @@
 
         if (hasRemoteData) {
           if (showFeedback) captureUndoSnapshot("Traer datos de Sheets");
-          if (remoteShifts.length > 0 || !uploadIfEmpty) {
-            state.shifts = remoteShifts;
-          }
           if (data.config) {
             state.pila = normalizePilaConfig(data.config);
             syncPilaInputsFromState();
           }
+          if (remoteShifts.length > 0 || !uploadIfEmpty) {
+            state.shifts = remoteShifts;
+          }
+          hydrateShiftMarkersFromConfig();
           state.sheets.lastSync = data.updatedAt || new Date().toISOString();
           state.sheets.pendingSync = false;
           saveLocalState(false);
@@ -1483,17 +1605,26 @@
           continue;
         }
         const dayShifts = byDay[dayNum] || [];
-        const isDouble = dayShifts.length > 1;
+        const activeDayShifts = dayShifts.filter(s => s.swapMarker !== "O");
+        const isDouble = activeDayShifts.length > 1;
         const classes = ["cal-cell"];
         if (isCurrentMonth && dayNum === todayDay) classes.push("today");
         if (state.highlightDoubles && isDouble) classes.push("double-highlight");
 
         const pills = dayShifts.map(s => {
           const cfg = getSedeCfg(s.sede, map);
-          const titleAttr = escapeHtml(`${s.sede} — ${s.type} (${s.hours}h)${s.notes ? " · " + s.notes : ""}`);
-          return `<div class="shift-pill" style="background:${escapeHtml(cfg.bg)}; border-color:${escapeHtml(cfg.border)};"
+          const swapCls = s.swapMarker === "X" ? " swap-x" : (s.swapMarker === "O" ? " swap-o" : "");
+          const badgeHtml = s.swapMarker === "X"
+            ? `<span class="swap-badge swap-badge-x" aria-label="Cambio de turno: lo hago">✕</span>`
+            : (s.swapMarker === "O" ? `<span class="swap-badge swap-badge-o" aria-label="Cambio de turno: no lo hago">○</span>` : "");
+          const swapDesc = s.swapMarker === "X"
+            ? " · Cambio: Lo hago (✕)"
+            : (s.swapMarker === "O" ? " · Cambio: No lo hago (○)" : "");
+          const titleAttr = escapeHtml(`${s.sede} — ${s.type} (${s.hours}h)${swapDesc}${s.notes ? " · " + s.notes : ""}`);
+          return `<div class="shift-pill${swapCls}" style="background:${escapeHtml(cfg.bg)}; border-color:${escapeHtml(cfg.border)};"
             onclick="event.stopPropagation(); openEditShift('${escapeJsStr(s.id)}')"
             title="${titleAttr}">
+            ${badgeHtml}
             <span class="s-name">${escapeHtml(s.sede)}</span>
             <span class="s-type">${escapeHtml(s.type)}</span>
           </div>`;
@@ -1502,7 +1633,7 @@
         html += `<div class="${classes.join(" ")}" onclick="openDayModal(${dayNum})">
           <div class="day-head">
             <span class="day-num">${dayNum}</span>
-            ${isDouble ? `<span class="double-tag">x${dayShifts.length}</span>` : ""}
+            ${isDouble ? `<span class="double-tag">x${activeDayShifts.length}</span>` : ""}
           </div>
           ${pills}
         </div>`;
@@ -1516,9 +1647,12 @@
       const map = sedesMap || getAllSedesMap();
       const order = sedesOrder || getAllSedeOrder(map);
       const allMonthShifts = getMonthShifts(state.year, state.month, false, order);
+      const activeMonthShifts = allMonthShifts.filter(s => s.swapMarker !== "O");
+      const cededCount = allMonthShifts.length - activeMonthShifts.length;
+      const hasSwaps = allMonthShifts.some(s => s.swapMarker === "X" || s.swapMarker === "O");
 
       const byDayAll = {};
-      allMonthShifts.forEach(s => { byDayAll[s.day] = (byDayAll[s.day] || 0) + 1; });
+      activeMonthShifts.forEach(s => { byDayAll[s.day] = (byDayAll[s.day] || 0) + 1; });
       const doubleDays = Object.keys(byDayAll).map(Number).filter(d => byDayAll[d] > 1).sort((a, b) => a - b);
 
       let rowsHtml = "";
@@ -1526,10 +1660,15 @@
 
       order.forEach(sede => {
         const list = allMonthShifts.filter(s => s.sede === sede);
-        const hrs = list.reduce((acc, s) => acc + s.hours, 0);
+        const activeList = list.filter(s => s.swapMarker !== "O");
+        const hrs = activeList.reduce((acc, s) => acc + s.hours, 0);
         totalHours += hrs;
         const detail = list.length
-          ? list.map(s => `${s.day} (${escapeHtml(s.type)})`).join(", ")
+          ? list.map(s => {
+              if (s.swapMarker === "X") return `<strong>${s.day} (${escapeHtml(s.type)} · ✕)</strong>`;
+              if (s.swapMarker === "O") return `<span class="swap-o-txt">${s.day} (${escapeHtml(s.type)} · ○)</span>`;
+              return `${s.day} (${escapeHtml(s.type)})`;
+            }).join(", ")
           : "Sin asignación";
         const cfg = getSedeCfg(sede, map);
         rowsHtml += `<div class="verified-row">
@@ -1537,20 +1676,27 @@
             <span class="swatch" style="background:${escapeHtml(cfg.bg)};"></span>${escapeHtml(sede)}
           </div>
           <div style="color:var(--text-muted);">${detail}</div>
-          <div style="font-weight:700; white-space:nowrap;">${list.length} turnos (${hrs} h)</div>
+          <div style="font-weight:700; white-space:nowrap;">${activeList.length} turnos (${hrs} h)</div>
         </div>`;
       });
 
       const doubleText = doubleDays.length
         ? `Doble asignación: día${doubleDays.length > 1 ? "s" : ""} ${doubleDays.join(", ")} de ${MONTHS_ES[state.month - 1].toLowerCase()}.`
         : "Sin dobles asignaciones este mes.";
+      const cededTxt = cededCount > 0
+        ? ` · ${cededCount} cambio${cededCount === 1 ? "" : "s"} cedido${cededCount === 1 ? "" : "s"} (○) sin sumar`
+        : "";
+      const legendHtml = hasSwaps
+        ? `<div class="verified-legend">Marcadores de cambio: <strong>✕</strong> Lo hago (sí suma horas y PILA) · <strong>○</strong> No lo hago (no suma horas ni PILA)</div>`
+        : "";
 
       $("verifiedSummary").innerHTML = `
         <h3>RESUMEN VERIFICADO — ${MONTHS_ES[state.month - 1]} ${state.year}</h3>
         ${rowsHtml}
         <div class="verified-total">
-          TOTAL: ${allMonthShifts.length} asignaciones (${totalHours} horas) · ${doubleText}
+          TOTAL: ${activeMonthShifts.length} asignaciones (${totalHours} horas) · ${doubleText}${cededTxt}
         </div>
+        ${legendHtml}
       `;
     }
 
@@ -1569,11 +1715,14 @@
       box.innerHTML = shifts.map(s => {
         const cfg = getSedeCfg(s.sede, map);
         const dow = DOW_ES[(new Date(s.year, s.month - 1, s.day).getDay() + 6) % 7];
-        return `<div class="list-item">
+        const isO = s.swapMarker === "O";
+        const pillStyle = `background:${escapeHtml(cfg.bg)}; border:1.5px ${isO ? "dashed" : "solid"} ${escapeHtml(cfg.border)}; padding:3px 9px; border-radius:6px; font-size:12px; font-weight:700;${isO ? " opacity:0.72; text-decoration:line-through;" : ""}`;
+        return `<div class="list-item" style="${isO ? "background:#F8FAFC;" : ""}">
           <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
             <span style="min-width:92px; font-weight:700; color:var(--header-dark);">${pad2(s.day)}/${pad2(s.month)}/${s.year} (${dow})</span>
-            <span style="background:${escapeHtml(cfg.bg)}; border:1px solid ${escapeHtml(cfg.border)}; padding:3px 9px; border-radius:6px; font-size:12px; font-weight:700;">${escapeHtml(s.sede)} · ${escapeHtml(s.type)}</span>
-            <span style="font-size:12.5px; font-weight:700; color:var(--text-muted);">${s.hours} h</span>
+            <span style="${pillStyle}">${escapeHtml(s.sede)} · ${escapeHtml(s.type)}</span>
+            ${swapMarkerTagHtml(s.swapMarker)}
+            <span style="font-size:12.5px; font-weight:700; color:var(--text-muted);${isO ? " text-decoration:line-through; opacity:0.7;" : ""}">${s.hours} h</span>
             ${s.notes ? `<span style="font-size:12px; color:#64748B;">— ${escapeHtml(s.notes)}</span>` : ""}
           </div>
           <button class="btn btn-light" onclick="openEditShift('${escapeJsStr(s.id)}')">✏️ Editar</button>
@@ -1603,7 +1752,7 @@
       if (state.pilaMode === "calendar") {
         cpoH = 0;
         vsH = 0;
-        const ms = getMonthShifts(state.year, state.month, false, order);
+        const ms = getMonthShifts(state.year, state.month, false, order).filter(s => s.swapMarker !== "O");
         ms.forEach(s => {
           const cfg = getSedeCfg(s.sede, map);
           if (cfg.group === "CPO") {
@@ -1754,7 +1903,8 @@
         arlPct: Number($("cfgArlPct").value) || 0,
         fspPct: Number($("cfgFspPct").value) || 0,
         redondeoPila: $("cfgRedondeo").checked,
-        customSedes: getCustomSedesObj()
+        customSedes: getCustomSedesObj(),
+        shiftMarkers: (state.pila && state.pila.shiftMarkers) ? state.pila.shiftMarkers : {}
       };
       updateHeaderBranding();
       renderPila(true);
@@ -1776,8 +1926,10 @@
     function resetPilaDefaults() {
       captureUndoSnapshot("Restaurar parámetros PILA");
       const keepSedes = getCustomSedesObj();
+      const keepMarkers = (state.pila && state.pila.shiftMarkers) ? state.pila.shiftMarkers : {};
       state.pila = getDefaultPilaConfig();
       state.pila.customSedes = keepSedes;
+      state.pila.shiftMarkers = keepMarkers;
       syncPilaInputsFromState();
       renderAll();
       scheduleAutoSync();
@@ -1987,6 +2139,19 @@
       $("inpShiftSedeRate").value = "";
     }
 
+    function setShiftSwapMarker(marker) {
+      const val = normalizeSwapMarker(marker);
+      $("inpShiftSwap").value = val;
+      $("btnSwapNone").className = "swap-opt" + (val === "" ? " active-none" : "");
+      $("btnSwapX").className = "swap-opt" + (val === "X" ? " active-x" : "");
+      $("btnSwapO").className = "swap-opt" + (val === "O" ? " active-o" : "");
+      $("swapHintText").textContent = val === "X"
+        ? "✕ Turno de cambio que SÍ realizas: suma en horas, PILA y .ICS."
+        : (val === "O"
+          ? "○ Turno de cambio que NO realizas: queda visible en calendario pero no suma en horas, PILA ni .ICS."
+          : "Turno habitual: suma en horas, PILA y calendario .ICS.");
+    }
+
     function resetShiftForm(dateStr) {
       $("editShiftId").value = "";
       $("shiftFormLabel").textContent = "AGREGAR NUEVO TURNO";
@@ -1997,6 +2162,7 @@
       $("wrapCustomType").classList.add("hidden");
       $("inpShiftTypeCustom").value = "";
       $("inpShiftHours").value = Number(state.pila.cpoTurnH) || 12;
+      setShiftSwapMarker("");
       $("inpShiftNotes").value = "";
       $("btnDeleteShift").classList.add("hidden");
     }
@@ -2013,10 +2179,16 @@
         $("dayExistingShiftsList").innerHTML = dayShifts.map(s => {
           const cfg = getSedeCfg(s.sede, map);
           const safeId = escapeJsStr(s.id);
-          return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:8px; background:${escapeHtml(cfg.bg)}; border:1px solid ${escapeHtml(cfg.border)}; margin-bottom:6px;">
+          const isO = s.swapMarker === "O";
+          const rowBorder = isO ? `1.5px dashed ${escapeHtml(cfg.border)}` : `1px solid ${escapeHtml(cfg.border)}`;
+          return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:8px; background:${escapeHtml(cfg.bg)}; border:${rowBorder}; margin-bottom:6px;${isO ? " opacity:0.78;" : ""}">
             <div>
-              <strong>${escapeHtml(s.sede)} — ${escapeHtml(s.type)}</strong> (${s.hours} h)
-              ${s.notes ? `<div style="font-size:11.5px; color:#334155;">${escapeHtml(s.notes)}</div>` : ""}
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong style="${isO ? "text-decoration:line-through;" : ""}">${escapeHtml(s.sede)} — ${escapeHtml(s.type)}</strong>
+                <span>(${s.hours} h)</span>
+                ${swapMarkerTagHtml(s.swapMarker)}
+              </div>
+              ${s.notes ? `<div style="font-size:11.5px; color:#334155; margin-top:2px;">${escapeHtml(s.notes)}</div>` : ""}
             </div>
             <div style="display:flex; gap:5px;">
               <button class="btn btn-light btn-sm" onclick="openEditShift('${safeId}')">✏️ Editar</button>
@@ -2060,6 +2232,7 @@
       }
 
       $("inpShiftHours").value = s.hours;
+      setShiftSwapMarker(s.swapMarker || "");
       $("inpShiftNotes").value = s.notes || "";
       $("btnDeleteShift").classList.remove("hidden");
       openModal("modalShift");
@@ -2118,6 +2291,7 @@
         ? ($("inpShiftTypeCustom").value.trim().toUpperCase() || "D")
         : typeSel;
       const hours = Math.max(0, Number($("inpShiftHours").value) || 0);
+      const swapMarker = normalizeSwapMarker($("inpShiftSwap").value);
       const notes = $("inpShiftNotes").value.trim();
       const editId = $("editShiftId").value;
 
@@ -2151,11 +2325,11 @@
 
       if (editId) {
         const idx = state.shifts.findIndex(x => x.id === editId);
-        if (idx >= 0) state.shifts[idx] = { id: editId, year: y, month: m, day: d, sede, type, hours, notes };
+        if (idx >= 0) state.shifts[idx] = { id: editId, year: y, month: m, day: d, sede, type, hours, notes, swapMarker };
         showToast("Turno actualizado");
       } else {
         const newId = `sh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        state.shifts.push({ id: newId, year: y, month: m, day: d, sede, type, hours, notes });
+        state.shifts.push({ id: newId, year: y, month: m, day: d, sede, type, hours, notes, swapMarker });
         showToast(sedeSel === "CUSTOM" ? `Sede "${sede}" y turno guardados` : "Turno agregado");
       }
 
@@ -2299,21 +2473,82 @@
               const px = x + 10;
               const py = y + 42 + i * (pillH + 6);
               const pw = cellW - 20;
+              const isX = s.swapMarker === "X";
+              const isO = s.swapMarker === "O";
+
+              ctx.save();
+              if (isO) ctx.globalAlpha = 0.72;
               roundRectPath(ctx, px, py, pw, pillH, 8);
               ctx.fillStyle = cfg.bg;
               ctx.fill();
-              ctx.strokeStyle = "#64748B";
-              ctx.lineWidth = 1.4;
+              ctx.strokeStyle = isO ? "#334155" : "#64748B";
+              ctx.lineWidth = isO ? 2.2 : 1.4;
+              if (isO) ctx.setLineDash([8, 5]);
               ctx.stroke();
+              ctx.setLineDash([]);
+
+              if (isX) {
+                roundRectPath(ctx, px, py, 7, pillH, 3);
+                ctx.fillStyle = "#0F172A";
+                ctx.fill();
+              }
 
               ctx.fillStyle = "#0F172A";
               ctx.textAlign = "center";
               const nameSize = pillH < 36 ? 13 : 17;
               const typeSize = pillH < 36 ? 13 : 18;
+              const textMaxW = (isX || isO) ? pw - 34 : pw - 10;
               ctx.font = `bold ${nameSize}px Arial`;
-              ctx.fillText(s.sede, px + pw / 2, py + pillH * 0.43, pw - 10);
+              ctx.fillText(s.sede, px + pw / 2, py + pillH * 0.43, textMaxW);
               ctx.font = `bold ${typeSize}px Arial`;
-              ctx.fillText(s.type, px + pw / 2, py + pillH * 0.84, pw - 10);
+              ctx.fillText(s.type, px + pw / 2, py + pillH * 0.84, textMaxW);
+
+              if (isO) {
+                const tw = Math.min(textMaxW, ctx.measureText(s.type).width);
+                const sy = py + pillH * 0.76;
+                ctx.strokeStyle = "#334155";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(px + pw / 2 - tw / 2 - 4, sy);
+                ctx.lineTo(px + pw / 2 + tw / 2 + 4, sy);
+                ctx.stroke();
+              }
+              ctx.restore();
+
+              // Insignia geométrica de cambio (X o Círculo) en esquina superior derecha
+              if (isX || isO) {
+                const br = pillH < 36 ? 11 : 14;
+                const bx = px + pw - br + 2;
+                const by = py + br - 2;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(bx, by, br, 0, Math.PI * 2);
+                ctx.fillStyle = isX ? "#0F172A" : "#FFFFFF";
+                ctx.fill();
+                ctx.lineWidth = 2.4;
+                ctx.strokeStyle = isX ? "#FFFFFF" : "#334155";
+                ctx.stroke();
+
+                if (isX) {
+                  const d = br * 0.44;
+                  ctx.strokeStyle = "#FFFFFF";
+                  ctx.lineWidth = 2.8;
+                  ctx.lineCap = "round";
+                  ctx.beginPath();
+                  ctx.moveTo(bx - d, by - d);
+                  ctx.lineTo(bx + d, by + d);
+                  ctx.moveTo(bx + d, by - d);
+                  ctx.lineTo(bx - d, by + d);
+                  ctx.stroke();
+                } else {
+                  ctx.beginPath();
+                  ctx.arc(bx, by, br * 0.46, 0, Math.PI * 2);
+                  ctx.strokeStyle = "#334155";
+                  ctx.lineWidth = 2.6;
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
             });
           }
         }
@@ -2332,11 +2567,17 @@
       const detailMaxW = maxContentW - labelColW;
 
       let totalH = 0;
-      const doubleDays = Object.keys(byDay).map(Number).filter(d => byDay[d].length > 1).sort((a, b) => a - b);
+      const activeMonthShifts = monthShifts.filter(s => s.swapMarker !== "O");
+      const cededCount = monthShifts.length - activeMonthShifts.length;
+      const hasSwaps = monthShifts.some(s => s.swapMarker === "X" || s.swapMarker === "O");
+      const byDayActive = {};
+      activeMonthShifts.forEach(s => { byDayActive[s.day] = (byDayActive[s.day] || 0) + 1; });
+      const doubleDays = Object.keys(byDayActive).map(Number).filter(d => byDayActive[d] > 1).sort((a, b) => a - b);
 
       activeSedes.forEach(sede => {
         const list = monthShifts.filter(s => s.sede === sede);
-        const hrs = list.reduce((a, b) => a + b.hours, 0);
+        const activeList = list.filter(s => s.swapMarker !== "O");
+        const hrs = activeList.reduce((a, b) => a + b.hours, 0);
         totalH += hrs;
         const cfg = getSedeCfg(sede, map);
 
@@ -2350,10 +2591,15 @@
         ctx.font = "bold 21px Arial";
         ctx.fillText(`${sede}:`, marginX + 34, ry, labelColW - 44);
 
-        const detail = list.length ? list.map(s => `${s.day} (${s.type})`).join(", ") : "Sin asignación";
+        const detail = list.length
+          ? list.map(s => {
+              const mk = s.swapMarker === "X" ? " · X" : (s.swapMarker === "O" ? " · O" : "");
+              return `${s.day} (${s.type}${mk})`;
+            }).join(", ")
+          : "Sin asignación";
         ctx.fillStyle = "#334155";
         ctx.font = "21px Arial";
-        ctx.fillText(`${detail}   |   ${list.length} turnos (${hrs} h)`, marginX + labelColW, ry, detailMaxW);
+        ctx.fillText(`${detail}   |   ${activeList.length} turnos (${hrs} h)`, marginX + labelColW, ry, detailMaxW);
         ry += 34;
       });
 
@@ -2363,7 +2609,14 @@
       const dblTxt = doubleDays.length
         ? `Doble asignación: ${doubleDays.join(", ")} de ${MONTHS_ES[state.month - 1].toLowerCase()}.`
         : "Sin dobles asignaciones.";
-      ctx.fillText(`TOTAL: ${monthShifts.length} asignaciones (${totalH} h) · ${dblTxt}`, marginX, ry, maxContentW);
+      const cededTxt = cededCount > 0 ? ` · ${cededCount} cedido(s) (O)` : "";
+      ctx.fillText(`TOTAL: ${activeMonthShifts.length} asignaciones (${totalH} h) · ${dblTxt}${cededTxt}`, marginX, ry, maxContentW);
+      if (hasSwaps) {
+        ry += 28;
+        ctx.fillStyle = "#475569";
+        ctx.font = "19px Arial";
+        ctx.fillText("Marcadores de cambio: X = Lo hago (suma horas y PILA)   |   O = No lo hago (no suma horas ni PILA)", marginX, ry, maxContentW);
+      }
 
       if (includePila) {
         const prevMode = state.pilaMode;
@@ -2481,8 +2734,8 @@
     }
 
     function exportICS() {
-      const ms = getMonthShifts(state.year, state.month, false);
-      if (!ms.length) { showToast("No hay turnos en este mes para exportar"); return; }
+      const ms = getMonthShifts(state.year, state.month, false).filter(s => s.swapMarker !== "O");
+      if (!ms.length) { showToast("No hay turnos activos en este mes para exportar"); return; }
 
       const lines = [
         "BEGIN:VCALENDAR",
@@ -2501,13 +2754,15 @@
         const startDt = new Date(s.year, s.month - 1, s.day, sh, sm);
         const durationHrs = s.hours > 0 ? s.hours : 12;
         const endDt = new Date(startDt.getTime() + durationHrs * 3600000);
+        const swapPrefix = s.swapMarker === "X" ? "[Cambio ✕] " : "";
+        const swapNote = s.swapMarker === "X" ? " | Cambio de turno (Lo hago)" : "";
 
         lines.push("BEGIN:VEVENT");
         lines.push(`UID:${escapeICS(s.id)}@turnos-medicos`);
         lines.push(`DTSTART;TZID=America/Bogota:${fmtICSDate(startDt)}`);
         lines.push(`DTEND;TZID=America/Bogota:${fmtICSDate(endDt)}`);
-        lines.push(`SUMMARY:${escapeICS(`${s.sede} (${s.type})`)}`);
-        lines.push(`DESCRIPTION:${escapeICS(`Turno ${s.type} - ${s.hours}h${s.notes ? " | " + s.notes : ""}`)}`);
+        lines.push(`SUMMARY:${escapeICS(`${swapPrefix}${s.sede} (${s.type})`)}`);
+        lines.push(`DESCRIPTION:${escapeICS(`Turno ${s.type} - ${s.hours}h${swapNote}${s.notes ? " | " + s.notes : ""}`)}`);
         lines.push(`LOCATION:${escapeICS(s.sede)}`);
         lines.push("END:VEVENT");
       });
@@ -2542,10 +2797,12 @@
           const data = JSON.parse(reader.result);
           if (!data || typeof data !== "object") throw new Error("Formato inválido");
           captureUndoSnapshot("Importar respaldo JSON");
-          if (Array.isArray(data.shifts)) state.shifts = normalizeShifts(data.shifts);
           if (data.pila) {
             state.pila = normalizePilaConfig(data.pila);
             syncPilaInputsFromState();
+          }
+          if (Array.isArray(data.shifts)) {
+            state.shifts = normalizeShifts(data.shifts, state.pila.shiftMarkers);
           }
           closeModal("modalBackup");
           renderAll();
