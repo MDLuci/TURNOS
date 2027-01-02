@@ -281,8 +281,8 @@
       transition: transform 0.08s ease, box-shadow 0.12s ease;
     }
     .shift-pill:hover { transform: translateY(-1px); box-shadow: 0 2px 5px rgba(15, 23, 42, 0.15); }
-    .shift-pill.swap-x { border-left: 4px solid #0F172A; }
-    .shift-pill.swap-o { border-style: dashed; border-width: 1.5px; opacity: 0.72; }
+    .shift-pill.swap-x { border-left: 4px solid #72C8F8; }
+    .shift-pill.swap-o { border-style: dashed; border-width: 1.5px; border-color: #F24840; opacity: 0.76; }
     .shift-pill.swap-o .s-type { text-decoration: line-through; }
     .shift-pill .s-name {
       display: block;
@@ -297,34 +297,33 @@
 
     .swap-badge {
       position: absolute;
-      top: -5px;
-      right: -5px;
-      width: 17px;
-      height: 17px;
+      top: -6px;
+      right: -6px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       display: grid;
       place-items: center;
-      font-size: 10px;
-      font-weight: 800;
-      line-height: 1;
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
       pointer-events: none;
     }
-    .swap-badge-x { background: #0F172A; color: #FFFFFF; border: 1.5px solid #FFFFFF; }
-    .swap-badge-o { background: #FFFFFF; color: #334155; border: 2px solid #334155; font-size: 11px; }
+    .swap-badge svg { width: 100%; height: 100%; display: block; }
+    .ps-ico { width: 16px; height: 16px; display: inline-block; vertical-align: -3px; flex-shrink: 0; }
 
     .swap-tag {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      padding: 2px 7px;
+      gap: 4px;
+      padding: 2px 8px 2px 4px;
       border-radius: 999px;
       font-size: 11px;
       font-weight: 700;
       white-space: nowrap;
+      background: #525252;
+      color: #FFFFFF;
     }
-    .swap-tag-x { background: #0F172A; color: #FFFFFF; }
-    .swap-tag-o { background: #FFFFFF; color: #334155; border: 1.5px dashed #475569; }
+    .swap-tag-x { border: 1px solid #72C8F8; }
+    .swap-tag-o { border: 1px solid #F24840; }
     .swap-o-txt { opacity: 0.68; text-decoration: line-through; }
 
     .swap-picker {
@@ -345,13 +344,13 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 6px;
       transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
     }
     .swap-opt:hover { background: #F1F5F9; }
     .swap-opt.active-none { background: #E2E8F0; border-color: #64748B; color: #0F172A; }
-    .swap-opt.active-x { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
-    .swap-opt.active-o { background: #F1F5F9; border-color: #334155; border-style: dashed; color: #0F172A; }
+    .swap-opt.active-x { background: #3F3F46; border-color: #72C8F8; color: #FFFFFF; }
+    .swap-opt.active-o { background: #3F3F46; border-color: #F24840; color: #FFFFFF; }
     .swap-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
     .verified-legend { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
 
@@ -546,7 +545,7 @@
       .shift-pill { padding: 3px 2px; }
       .shift-pill .s-name { font-size: 8.5px; }
       .shift-pill .s-type { font-size: 9px; }
-      .swap-badge { width: 14px; height: 14px; font-size: 8.5px; top: -4px; right: -4px; }
+      .swap-badge { width: 15px; height: 15px; top: -5px; right: -5px; }
       .swap-picker { grid-template-columns: 1fr; }
       .verified-row { grid-template-columns: 1fr; gap: 2px; }
       .cal-sheet-header h2 { font-size: 19px; }
@@ -821,8 +820,8 @@
             <input type="hidden" id="inpShiftSwap" value="" />
             <div class="swap-picker">
               <button type="button" id="btnSwapNone" class="swap-opt active-none" onclick="setShiftSwapMarker('')">Normal</button>
-              <button type="button" id="btnSwapX" class="swap-opt" onclick="setShiftSwapMarker('X')">✕ Cambio (Lo hago)</button>
-              <button type="button" id="btnSwapO" class="swap-opt" onclick="setShiftSwapMarker('O')">○ Cambio (No lo hago)</button>
+              <button type="button" id="btnSwapX" class="swap-opt" onclick="setShiftSwapMarker('X')"><svg class="ps-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#525252"/><path d="M7.5 7.5L16.5 16.5M16.5 7.5L7.5 16.5" stroke="#72C8F8" stroke-width="2.8" stroke-linecap="square"/></svg> Lo hago</button>
+              <button type="button" id="btnSwapO" class="swap-opt" onclick="setShiftSwapMarker('O')"><svg class="ps-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#525252"/><circle cx="12" cy="12" r="6.3" fill="none" stroke="#F24840" stroke-width="2.8"/></svg> No lo hago</button>
             </div>
             <div id="swapHintText" class="swap-hint">Turno habitual: suma en horas, PILA y calendario .ICS.</div>
           </div>
@@ -1127,9 +1126,19 @@
       });
     }
 
+    function swapIconSvg(marker, cls = "ps-ico") {
+      if (marker === "X") {
+        return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#525252"/><path d="M7.5 7.5L16.5 16.5M16.5 7.5L7.5 16.5" stroke="#72C8F8" stroke-width="2.8" stroke-linecap="square"/></svg>`;
+      }
+      if (marker === "O") {
+        return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#525252"/><circle cx="12" cy="12" r="6.3" fill="none" stroke="#F24840" stroke-width="2.8"/></svg>`;
+      }
+      return "";
+    }
+
     function swapMarkerTagHtml(marker) {
-      if (marker === "X") return `<span class="swap-tag swap-tag-x">✕ Lo hago</span>`;
-      if (marker === "O") return `<span class="swap-tag swap-tag-o">○ No lo hago</span>`;
+      if (marker === "X") return `<span class="swap-tag swap-tag-x">${swapIconSvg("X")} Lo hago</span>`;
+      if (marker === "O") return `<span class="swap-tag swap-tag-o">${swapIconSvg("O")} No lo hago</span>`;
       return "";
     }
 
@@ -1615,8 +1624,8 @@
           const cfg = getSedeCfg(s.sede, map);
           const swapCls = s.swapMarker === "X" ? " swap-x" : (s.swapMarker === "O" ? " swap-o" : "");
           const badgeHtml = s.swapMarker === "X"
-            ? `<span class="swap-badge swap-badge-x" aria-label="Cambio de turno: lo hago">✕</span>`
-            : (s.swapMarker === "O" ? `<span class="swap-badge swap-badge-o" aria-label="Cambio de turno: no lo hago">○</span>` : "");
+            ? `<span class="swap-badge" aria-label="Cambio de turno: lo hago">${swapIconSvg("X", "")}</span>`
+            : (s.swapMarker === "O" ? `<span class="swap-badge" aria-label="Cambio de turno: no lo hago">${swapIconSvg("O", "")}</span>` : "");
           const swapDesc = s.swapMarker === "X"
             ? " · Cambio: Lo hago (✕)"
             : (s.swapMarker === "O" ? " · Cambio: No lo hago (○)" : "");
@@ -1687,7 +1696,7 @@
         ? ` · ${cededCount} cambio${cededCount === 1 ? "" : "s"} cedido${cededCount === 1 ? "" : "s"} (○) sin sumar`
         : "";
       const legendHtml = hasSwaps
-        ? `<div class="verified-legend">Marcadores de cambio: <strong>✕</strong> Lo hago (sí suma horas y PILA) · <strong>○</strong> No lo hago (no suma horas ni PILA)</div>`
+        ? `<div class="verified-legend">Marcadores de cambio: ${swapIconSvg("X")} <strong>Lo hago</strong> (sí suma horas y PILA) · ${swapIconSvg("O")} <strong>No lo hago</strong> (no suma horas ni PILA)</div>`
         : "";
 
       $("verifiedSummary").innerHTML = `
@@ -2489,7 +2498,7 @@
 
               if (isX) {
                 roundRectPath(ctx, px, py, 7, pillH, 3);
-                ctx.fillStyle = "#0F172A";
+                ctx.fillStyle = "#72C8F8";
                 ctx.fill();
               }
 
@@ -2515,7 +2524,7 @@
               }
               ctx.restore();
 
-              // Insignia geométrica de cambio (X o Círculo) en esquina superior derecha
+              // Insignia estilo PlayStation (círculo gris oscuro + X azul claro / O rojo coral)
               if (isX || isO) {
                 const br = pillH < 36 ? 11 : 14;
                 const bx = px + pw - br + 2;
@@ -2523,17 +2532,17 @@
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(bx, by, br, 0, Math.PI * 2);
-                ctx.fillStyle = isX ? "#0F172A" : "#FFFFFF";
+                ctx.fillStyle = "#525252";
                 ctx.fill();
-                ctx.lineWidth = 2.4;
-                ctx.strokeStyle = isX ? "#FFFFFF" : "#334155";
+                ctx.lineWidth = 1.6;
+                ctx.strokeStyle = "#FFFFFF";
                 ctx.stroke();
 
                 if (isX) {
-                  const d = br * 0.44;
-                  ctx.strokeStyle = "#FFFFFF";
-                  ctx.lineWidth = 2.8;
-                  ctx.lineCap = "round";
+                  const d = br * 0.45;
+                  ctx.strokeStyle = "#72C8F8";
+                  ctx.lineWidth = pillH < 36 ? 2.6 : 3.2;
+                  ctx.lineCap = "butt";
                   ctx.beginPath();
                   ctx.moveTo(bx - d, by - d);
                   ctx.lineTo(bx + d, by + d);
@@ -2542,9 +2551,9 @@
                   ctx.stroke();
                 } else {
                   ctx.beginPath();
-                  ctx.arc(bx, by, br * 0.46, 0, Math.PI * 2);
-                  ctx.strokeStyle = "#334155";
-                  ctx.lineWidth = 2.6;
+                  ctx.arc(bx, by, br * 0.54, 0, Math.PI * 2);
+                  ctx.strokeStyle = "#F24840";
+                  ctx.lineWidth = pillH < 36 ? 2.6 : 3.2;
                   ctx.stroke();
                 }
                 ctx.restore();
